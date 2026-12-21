@@ -168,7 +168,10 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
 .kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:8px;align-items:end}
 .form label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
-input[type=text],input[type=number],select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px;width:100%}
+input[type=text],input[type=number],input[type=date],input[type=month],select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px;width:100%}
+.svs{margin:0 0 10px;font-size:15px}.svs b{font-variant-numeric:tabular-nums}
+.svs .bar{height:8px;border-radius:4px;background:var(--pan3);margin-top:8px;overflow:hidden}.svs .bar i{display:block;height:100%;border-radius:4px;background:var(--ok)}
+.svs .bar i.i{background:var(--info)}.svs .bar i.w{background:var(--warn)}
 .clist{display:grid;gap:6px;margin-top:10px}
 .crow{display:flex;gap:8px;align-items:center;background:var(--pan2);border-radius:10px;padding:6px 6px 6px 12px;font-size:14px}
 .crow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -199,6 +202,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     <button role="tab" aria-selected="false" data-v="motor">Motor &amp; Öl</button>
     <button role="tab" aria-selected="false" data-v="veh">Fahrzeug</button>
     <button role="tab" aria-selected="false" data-v="dtc">Fehler<i class="dot" id="dtcDot" hidden></i></button>
+    <button role="tab" aria-selected="false" data-v="svc">Wartung<i class="dot" id="svcDot" hidden></i></button>
     <button role="tab" aria-selected="false" data-v="more">Mehr</button>
   </nav>
 </header>
@@ -310,6 +314,17 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     </div>
     <div id="dtcs"><p class="note">Noch nicht ausgelesen. Gelesen werden gespeicherte, anstehende und permanente Codes aller Steuergeräte, die über OBD antworten.</p></div>
   </div>
+</section>
+
+<!-- ===== Wartung ===== -->
+<section class="view" id="v-svc" hidden>
+  <div class="card">
+    <h3>Kilometerstand <span class="tag" id="kmTag">–</span></h3>
+    <div class="form"><label>Aktueller km-Stand<input type="number" id="kmNow" inputmode="numeric" placeholder="z. B. 48213"></label></div>
+    <p class="note" id="kmNote">Liefert dein Steuergerät den Kilometerstand, übernimmt die App ihn beim Verbinden. Sonst trägst du ihn hier einmal ein, danach zählt die App die gefahrenen Strecken dazu. Ab und zu mit dem Tacho abgleichen.</p>
+  </div>
+  <div id="svcList"></div>
+  <p class="note">Die Intervalle sind nur voreingestellt. Trag die Werte aus deinem Serviceheft ein, sie hängen beim Jumper von Baujahr und Einsatz ab. Alles bleibt nur auf diesem Handy gespeichert.</p>
 </section>
 
 <!-- ===== Mehr ===== -->
@@ -677,8 +692,8 @@ async function connect(kind){
   const m=e&&e.name==='NotFoundError'?'Kein Gerät ausgewählt.':e&&e.name==='SecurityError'?'Bluetooth ist hier gesperrt. Öffne die Seite direkt in Chrome über https.':(e&&e.message)||String(e);
   $('#cErr').textContent=m;await stop();status('nicht verbunden')}}
 async function stop(){if(S.on)saveTrip();S.on=false;try{tr&&await tr.close()}catch(e){}tr=null;if(wake){try{wake.release()}catch(e){}wake=null}}
-function lost(m){if(!S.on)return;stop();status('getrennt');$('#conn').hidden=false;$('#disc').hidden=true;$('#cErr').textContent=m}
-async function disconnect(){await stop();status('nicht verbunden');$('#conn').hidden=false;$('#disc').hidden=true;for(const id of['#bRead','#bClear','#bSw','#bRec'])$(id).disabled=true}
+function lost(m){if(!S.on)return;stop();status('getrennt');$('#conn').hidden=false;$('#disc').hidden=true;$('#cErr').textContent=m;S.act={};idleAlerts()}
+async function disconnect(){await stop();status('nicht verbunden');$('#conn').hidden=false;$('#disc').hidden=true;for(const id of['#bRead','#bClear','#bSw','#bRec'])$(id).disabled=true;S.act={};idleAlerts()}
 
 /* ---------- Abfrageschleife ---------- */
 async function poll(list){
@@ -741,7 +756,7 @@ function compute(){
   if(V.rpm>2000&&V.spd>60)tp.high+=dt;
   if(V.ps>tp.maxPs)tp.maxPs=V.ps;if(V.nm>tp.maxNm)tp.maxNm=V.nm}}
 function saveTrip(){const tp=S.trip;if(!tp||tp.run<60)return;
- const L=LS.get('jm_trips',[]);L.unshift({t:tp.start,min:tp.run/60,km:tp.dist,hot:tp.hot/60,high:tp.high/60,temp:V.dT!=null});LS.set('jm_trips',L.slice(0,30));S.trip=null;renderProfile()}
+ const L=LS.get('jm_trips',[]);L.unshift({t:tp.start,min:tp.run/60,km:tp.dist,hot:tp.hot/60,high:tp.high/60,temp:V.dT!=null});LS.set('jm_trips',L.slice(0,30));if(!S.demo&&!(V.odo>0)&&KM&&tp.dist>0){KM.v+=tp.dist;KM.t=Date.now();LS.set('jm_km',KM)}S.trip=null;renderProfile();updSvc()}
 addEventListener('pagehide',()=>{if(S.on&&S.trip){saveTrip()}});
 
 /* ---------- Rundinstrumente ---------- */
@@ -924,6 +939,7 @@ function rules(){
   ['idl',run&&V.spd===0&&!V.rgNow&&S.idle>600,0,'i','Langer Leerlauf','Über zehn Minuten Standgas verrußt den Filter. Zum Heizen besser die Standheizung nutzen.'],
   ['ful',V.fuel<12,10,'w','Tank fast leer','Bald tanken. Leerfahren zieht beim Diesel Luft ins System.']
  ];
+ syncKm();for(const x of svcAll())R.push(['svc_'+x.k,x.lv==='w'||x.lv==='i',0,x.lv==='w'?'w':'i',x.ti,x.tx]);updSvc();
  S.idle=run&&V.spd===0?(S.idle||0)+(S.dtl||0.3):0;S.dtl=S.demo?0.4:0.3;
  for(const[id,c,hold,lv,ti,tx]of R){
   if(c){S.hold[id]=S.hold[id]||now;if(!S.act[id]&&now-S.hold[id]>=hold*1000){S.act[id]={lv,ti,tx};S.hist.unshift({t:new Date(),lv,ti});if(lv==='k')beep();renderHist()}
@@ -989,6 +1005,75 @@ $('#cList').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;CUS.splice(
 $('#cfPs').value=CFG.ps;$('#cfNm').value=CFG.nm;
 for(const[id,k]of[['#cfPs','ps'],['#cfNm','nm']])$(id).onchange=e=>{const v=+e.target.value;if(v>20){CFG[k]=v;LS.set('jm_cfg',CFG);buildTiles()}};
 
+
+/* ---------- Wartung ---------- */
+const SVD={
+ oil:{n:'Ölwechsel',km:20000,mon:12,tip:'Öl nach PSA B71 2290 (Low-SAPS) und neuen Ölfilter. Falsches Öl setzt den Partikelfilter mit Asche zu.'},
+ insp:{n:'Inspektion',km:40000,mon:24,tip:'Laut Serviceplan, meist mit Luft-, Innenraum- und Kraftstofffilter. Prüfe im Serviceheft, was bei deinem Kilometerstand dazugehört.'},
+ hu:{n:'HU / TÜV',mon:24,date:true,tip:'Steht auf der Plakette am hinteren Kennzeichen und im Fahrzeugschein.'},
+ gas:{n:'Gasprüfung',mon:24,date:true,tip:'Prüfung der Flüssiggasanlage (G 607), gilt in der Regel zwei Jahre.'}};
+let SVC=LS.get('jm_svc',{}),KM=LS.get('jm_km',null);
+const MON=['Jan.','Feb.','März','April','Mai','Juni','Juli','Aug.','Sep.','Okt.','Nov.','Dez.'];
+const kmF=v=>Math.round(v).toLocaleString('de-DE')+' km';
+const addMon=(d,m)=>{const x=new Date(d);const day=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+m);x.setDate(Math.min(day,new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));return x};
+const dStr=d=>d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+const mStr=d=>MON[d.getMonth()]+' '+d.getFullYear();
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function restT(days){const a=Math.abs(days);if(a<1)return days<0?'seit heute':'heute';const past=days<0;let n,u;
+ if(a<60){n=Math.round(a);u=n===1?(past?'Tag':'Tag'):(past?'Tagen':'Tage')}else{n=Math.round(a/30.44);u=n===1?'Monat':(past?'Monaten':'Monate')}
+ return(past?'seit ':'noch ')+n+' '+u}
+function curKm(){if(V.odo>0&&!S.demo)return V.odo;if(KM)return KM.v+(S.on&&!S.demo&&S.trip?S.trip.dist:0);return null}
+function syncKm(){if(S.demo||!(V.odo>0))return;if(!KM||Math.abs(KM.v-V.odo)>=1||KM.src!=='obd'){KM={v:V.odo,t:Date.now(),src:'obd'};LS.set('jm_km',KM)}}
+function svcOne(k){const D=SVD[k],s=SVC[k]||{},now=Date.now();const r={k,n:D.n,lv:'',pct:null};
+ if(D.date){
+  if(!s.due){r.st='Noch keine Fälligkeit eingetragen.';return r}
+  const[y,m]=s.due.split('-').map(Number);const due=new Date(y,m,0,23,59);const days=(due-now)/864e5;
+  r.lv=days<0?'w':days<=45?'i':'ok';r.pct=Math.max(0,Math.min(100,100-days/((s.ivMon||D.mon)*30.44)*100));
+  r.st=`Fällig im <b>${mStr(due)}</b> · ${restT(days)}`;
+  r.ti=D.n+(days<0?' überfällig':' bald fällig');r.tx=`Fällig im ${mStr(due)} (${restT(days)}). Termin vereinbaren und danach im Reiter „Wartung“ auf „Erledigt“ tippen.`;
+  return r}
+ const ivKm=s.ivKm||D.km,ivMon=s.ivMon||D.mon,km=curKm();
+ if(!s.d&&s.km==null){r.st='Noch nicht eingetragen. Trag ein, wann und bei welchem km-Stand er zuletzt gemacht wurde.';return r}
+ const parts=[],tx=[];let over=false,soon=false,pk=null,pt=null;
+ if(s.km!=null){const dk=s.km+ivKm;if(km!=null){const rest=dk-km;over=over||rest<0;soon=soon||rest<=2000;pk=(km-s.km)/ivKm*100;
+   parts.push(`bei <b>${kmF(dk)}</b> · ${rest<0?kmF(-rest)+' drüber':'noch '+kmF(rest)}`);tx.push(rest<0?kmF(-rest)+' über '+kmF(dk):'noch '+kmF(rest))}
+  else parts.push(`bei <b>${kmF(dk)}</b> · aktuellen km-Stand oben eintragen`)}
+ if(s.d){const dd=addMon(s.d,ivMon),days=(dd-now)/864e5;over=over||days<0;soon=soon||days<=30;pt=(now-new Date(s.d))/(dd-new Date(s.d))*100;
+  parts.push(`bis <b>${dStr(dd)}</b> · ${restT(days)}`);tx.push(days<0?'seit '+dStr(dd)+' fällig':'bis '+dStr(dd))}
+ r.lv=over?'w':soon?'i':'ok';r.pct=Math.max(0,Math.min(100,Math.max(pk??0,pt??0)));
+ r.st=parts.join('<br>')+(parts.length>1?'<br><span class="note">Was zuerst kommt, zählt.</span>':'');
+ r.ti=D.n+(over?' überfällig':' bald fällig');r.tx=tx.join(', ')+'. '+(over?'Bitte bald erledigen. ':'Termin einplanen. ')+'Danach im Reiter „Wartung“ auf „Erledigt“ tippen.';
+ return r}
+const svcAll=()=>Object.keys(SVD).map(svcOne);
+function buildSvc(){$('#svcList').innerHTML=Object.entries(SVD).map(([k,D])=>{const s=SVC[k]||{};
+ const f=D.date?`<label>Fällig im<input type="month" data-f="due" value="${esc(s.due||'')}"></label>
+   <label>Intervall Monate<input type="number" inputmode="numeric" data-f="ivMon" value="${s.ivMon||''}" placeholder="${D.mon}"></label>`
+  :`<label>Zuletzt am<input type="date" data-f="d" value="${esc(s.d||'')}"></label>
+   <label>bei km-Stand<input type="number" inputmode="numeric" data-f="km" value="${s.km??''}"></label>
+   <label>Intervall km<input type="number" inputmode="numeric" data-f="ivKm" value="${s.ivKm||''}" placeholder="${D.km}"></label>
+   <label>Intervall Monate<input type="number" inputmode="numeric" data-f="ivMon" value="${s.ivMon||''}" placeholder="${D.mon}"></label>`;
+ return`<div class="card" data-k="${k}"><h3>${D.n} <span class="tag" data-tag>–</span></h3><div class="svs" data-st></div>
+  <div class="form">${f}</div><div class="btns"><button class="pri" data-done>${D.date?'Erledigt':'Heute erledigt'}</button></div><p class="note">${esc(D.tip)}</p></div>`}).join('');updSvc()}
+function updSvc(){const L=svcAll();let due=false;
+ for(const x of L){const c=document.querySelector(`#svcList [data-k="${x.k}"]`);if(!c)continue;
+  const t=c.querySelector('[data-tag]');t.textContent=x.lv==='w'?'überfällig':x.lv==='i'?'bald fällig':x.lv==='ok'?'in Ordnung':'offen';t.className='tag '+(x.lv||'');
+  c.querySelector('[data-st]').innerHTML=x.st+(x.pct!=null?`<div class="bar"><i class="${x.lv}" style="width:${x.pct.toFixed(0)}%"></i></div>`:'');
+  if(x.lv==='w'||x.lv==='i')due=true}
+ $('#svcDot').hidden=!due;
+ const km=curKm(),inp=$('#kmNow');if(document.activeElement!==inp)inp.value=km!=null?Math.round(km):'';
+ $('#kmTag').textContent=V.odo>0&&!S.demo?'aus dem Steuergerät':KM?(KM.src==='obd'?'zuletzt vom Steuergerät':'von Hand')+' · '+dStr(new Date(KM.t)):'nicht bekannt';
+ $('#kmTag').className='tag '+(km!=null?'ok':'')}
+function idleAlerts(){if(S.on)return;const a=svcAll().filter(x=>x.lv==='w'||x.lv==='i').sort((x,y)=>'wi'.indexOf(x.lv)-'wi'.indexOf(y.lv));
+ $('#alerts').innerHTML=a.map(x=>`<div class="al ${x.lv}"><b>${esc(x.ti)}</b><span>${esc(x.tx)}</span></div>`).join('')}
+function svcSave(){LS.set('jm_svc',SVC);updSvc();idleAlerts()}
+$('#svcList').addEventListener('change',e=>{const f=e.target.dataset.f;if(!f)return;const k=e.target.closest('[data-k]').dataset.k;const s=SVC[k]=SVC[k]||{};
+ const v=e.target.value.trim();if(v==='')delete s[f];else if(f==='d'||f==='due')s[f]=v;else{const n=+v;if(isFinite(n)&&n>0)s[f]=n;else delete s[f]}svcSave()});
+$('#svcList').addEventListener('click',e=>{if(!e.target.matches('[data-done]'))return;const c=e.target.closest('[data-k]'),k=c.dataset.k,D=SVD[k],s=SVC[k]=SVC[k]||{};const now=new Date();
+ if(D.date){const nx=addMon(now,s.ivMon||D.mon);if(!confirm(`${D.n} als erledigt eintragen? Nächste Fälligkeit: ${mStr(nx)}.`))return;s.due=nx.getFullYear()+'-'+String(nx.getMonth()+1).padStart(2,'0')}
+ else{const km=curKm();if(!confirm(`${D.n} heute${km!=null?' bei '+kmF(km):''} als erledigt eintragen?`))return;s.d=ymd(now);if(km!=null)s.km=Math.round(km);else delete s.km}
+ svcSave();buildSvc();if(!D.date&&s.km==null)c.ownerDocument.querySelector(`#svcList [data-k="${k}"] [data-f="km"]`).focus()});
+$('#kmNow').addEventListener('change',e=>{const n=+e.target.value;if(!(n>0))return;KM={v:n,t:Date.now(),src:'hand'};LS.set('jm_km',KM);updSvc();idleAlerts()});
+
 /* ---------- Aufzeichnung & Terminal ---------- */
 const COLS=['rpm','spd','load','nm','ps','ect','oil','boost','rail','maf','lh','dp','dIn','egt1','volt'];
 function record(){if(!S.rec)return;S.rec.push([new Date().toLocaleTimeString('de-DE'),...COLS.map(k=>V[k]==null?'':(+V[k]).toFixed(2))]);$('#recN').textContent=S.rec.length+' Messpunkte';$('#bCsv').disabled=false}
@@ -1012,7 +1097,7 @@ $('#bRec').onclick=()=>{if(S.rec){S.saved=S.rec;S.rec=null;$('#bRec').textConten
 $('#bCsv').onclick=()=>{const r=S.rec||S.saved;if(r)csv(r)};
 $('#tForm').onsubmit=async e=>{e.preventDefault();const c=$('#tIn').value.trim().toUpperCase();if(!c||!tr)return;$('#tIn').value='';S.busy++;try{await elm.send(c,6000)}finally{S.busy--}};
 for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x===b);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+b.dataset.v;if(b.dataset.v==='more')$('#raw').textContent=rawL.join('\n');scrollTo({top:0})};
-buildTiles();renderCus();renderProfile();renderRegen();
+buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();
 window.__jm={S,get V(){return V}};
 }
 </script>
