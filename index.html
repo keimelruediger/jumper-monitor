@@ -384,7 +384,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 2.4 · 21.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
+  <p class="note" style="text-align:center">App-Version 2.5 · 21.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
 </section>
 
 <div class="dlg" id="natDlg" hidden><div style="width:min(460px,92vw)">
@@ -776,8 +776,9 @@ function compute(){
  if(V.nm!=null&&V.rpm!=null){V.kw=V.nm*V.rpm/9549;V.ps=V.kw*1.35962}
  if(V.rate!=null){V.lh=V.rate;V.lhEst=false}else if(V.kw!=null){V.lh=run?0.6+V.kw*0.265:0;V.lhEst=true}
  V.l100=V.lh!=null&&V.spd>5?V.lh/V.spd*100:null;
- if(V.bAct!=null&&V.baro!=null){V.boost=Math.max(0,(V.bAct-V.baro)/100);if(V.bCmd!=null)V.boostS=Math.max(0,(V.bCmd-V.baro)/100)}
- else if(V.map!=null&&V.baro!=null)V.boost=Math.max(0,(V.map-V.baro)/100);
+ const baro=V.baro??(S.sup.has(0x33)?null:101.3);V.baroEst=V.baro==null&&baro!=null;
+ if(V.bAct!=null&&baro!=null){V.boost=Math.max(0,(V.bAct-baro)/100);if(V.bCmd!=null)V.boostS=Math.max(0,(V.bCmd-baro)/100)}
+ else if(V.map!=null&&baro!=null)V.boost=Math.max(0,(V.map-baro)/100);
  /* Regeneration erkennen */
  const T=V.dIn??V.egt1;V.dT=T;
  if(T!=null&&T>=470)S.hotT+=dt;else S.hotT=Math.max(0,S.hotT-dt*2);
