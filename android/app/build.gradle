@@ -1,0 +1,10 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'de.jumper.monitor'
+  compileSdk 34
+  defaultConfig { applicationId 'de.jumper.monitor'; minSdk 21; targetSdk 34; versionCode 1; versionName '1.0' }
+  signingConfigs { rel { storeFile file(System.getenv('JM_KS')); storePassword System.getenv('JM_PW'); keyAlias 'jumper'; keyPassword System.getenv('JM_PW') } }
+  buildTypes { release { minifyEnabled false; signingConfig signingConfigs.rel } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
