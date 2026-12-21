@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111214">
+<title>Jumper Monitor</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jumper">
+<style>
+@font-face{font-family:Geist;font-weight:400;font-display:swap;src:url(fonts/geist-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Geist;font-weight:500;font-display:swap;src:url(fonts/geist-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Geist;font-weight:700;font-display:swap;src:url(fonts/geist-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:"Geist Mono";font-weight:500;font-display:swap;src:url(fonts/geist-mono-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:"Geist Mono";font-weight:700;font-display:swap;src:url(fonts/geist-mono-latin-700-normal.woff2) format('woff2')}
+
+:root{color-scheme:dark;--bg:#111214;--pan:#1a1c1f;--pan2:#24272b;--pan3:#2e3237;--ink:#eceef0;--mut:#959ba2;--acc:#ff4f00;--ok:#3ecf8e;--warn:#ffc233;--crit:#ff3b3b;--info:#5aa9ff;--line:#30343a}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Geist,system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:disabled{opacity:.45}
+.wrap{max-width:960px;margin:0 auto;padding:8px max(4vw,12px) 110px}
+h2,h3{margin:0}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.card{background:var(--pan);border-radius:16px;padding:16px;margin-bottom:12px}
+.card>h3{font-size:16px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.card>h3 .tag{margin-left:auto}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--pan2);color:var(--mut);font-weight:500;white-space:nowrap}
+.tag.k{background:#4a1a1d;color:#ffb3b3}.tag.w{background:#4a3c12;color:#ffe08a}.tag.ok{background:#123a2a;color:var(--ok)}.tag.i{background:#13304d;color:#a9d1ff}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Kopf */
+.top{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 85%,transparent);padding:8px 0 6px;margin:0 -2px}
+.topr{display:flex;align-items:center;gap:10px}
+.top h1{font-size:20px;margin:0;font-weight:700;flex:1;letter-spacing:-.01em}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--pan2);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55vw}
+.pill.on{background:#123a2a;color:var(--ok)}.pill.busy{background:#3a2e10;color:var(--warn)}
+#disc{min-height:36px;padding:0 12px;font-size:14px}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin-top:8px;scrollbar-width:none;background:var(--pan);border-radius:12px;padding:4px}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;min-height:40px;border:0;background:transparent;color:var(--mut);font-size:15px;padding:0 12px;position:relative}
+.tabs button[aria-selected=true]{background:var(--pan3);color:#fff;font-weight:700}
+.tabs button .dot{position:absolute;top:7px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.view[hidden]{display:none}
+
+/* Verbinden */
+.conn h2{font-size:18px;margin-bottom:4px}
+.conn ul{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
+.err{color:var(--crit);font-size:14px;margin-top:8px}
+
+/* Meldungen */
+.alerts{display:grid;gap:8px;margin:10px 0 12px}
+.al{border-radius:12px;padding:10px 14px;background:var(--pan);border-left:5px solid var(--mut);display:grid;gap:2px}
+.al b{font-size:15px}.al span{font-size:14px;color:#c4c8cd}
+.al.k{border-color:var(--crit);background:#2b1416}.al.w{border-color:var(--warn);background:#272212}.al.i{border-color:var(--info);background:#14202e}.al.okk{border-color:var(--ok)}
+
+/* Cockpit */
+.hero{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px}
+.spd{font-size:clamp(64px,19vw,112px);line-height:.9;font-weight:700;letter-spacing:-.03em}
+.spd small{font-family:Geist,sans-serif;font-size:17px;color:var(--mut);font-weight:500;margin-left:6px;letter-spacing:0}
+.rpmv{text-align:right;font-size:30px;font-weight:700;line-height:1}
+.rpmv small{display:block;font-family:Geist,sans-serif;font-size:13px;color:var(--mut);font-weight:400;margin-top:4px}
+.scale{position:relative;height:50px;margin-top:14px;border-radius:8px;background:
+ repeating-linear-gradient(90deg,#5b6168 0 2px,transparent 2px 10%) 0 0/100% 20px no-repeat,
+ repeating-linear-gradient(90deg,#3a3f45 0 1px,transparent 1px 2%) 0 0/100% 11px no-repeat,
+ linear-gradient(90deg,transparent 84%,rgba(255,59,59,.35) 84%) 0 0/100% 20px no-repeat}
+.rfill{position:absolute;top:0;left:0;height:20px;width:0;background:linear-gradient(90deg,rgba(255,79,0,.05),rgba(255,79,0,.35));border-radius:4px 0 0 4px;transition:width .25s linear}
+.needle{position:absolute;top:-4px;width:4px;height:30px;margin-left:-2px;background:var(--acc);border-radius:2px;box-shadow:0 0 12px var(--acc);transition:left .25s linear;left:0}
+.nums{position:absolute;top:26px;left:0;right:0;display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.nums span{width:0;display:flex;justify-content:center}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.gauge{background:var(--pan);border-radius:16px;padding:10px 10px 12px;text-align:center}
+.gauge svg{width:100%;max-width:240px;display:block;margin:0 auto}
+.gauge .gl{font-size:14px;font-weight:700;margin-top:-6px}
+.gauge .gs{font-size:12px;color:var(--mut)}
+.trk{fill:none;stroke:var(--pan3);stroke-width:13;stroke-linecap:round}
+.val{fill:none;stroke:var(--acc);stroke-width:13;stroke-linecap:round;transition:stroke-dasharray .25s linear}
+.pk{stroke:#fff;stroke-width:3;stroke-linecap:round;opacity:.8;transition:transform .3s}
+.gv{font:700 40px "Geist Mono",monospace;fill:var(--ink)}
+.gu{font:500 14px Geist,sans-serif;fill:var(--mut)}
+.gt{font:500 11px "Geist Mono",monospace;fill:var(--mut)}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.chip{background:var(--pan);border-radius:12px;padding:10px 12px;border-top:3px solid var(--pan3)}
+.chip .l{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .v{font-size:21px;font-weight:700;white-space:nowrap}
+.chip .v small{font-family:Geist,sans-serif;font-size:12px;color:var(--mut);font-weight:400;margin-left:3px}
+.chip .s{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip.ok{border-top-color:var(--ok)}.chip.w{border-top-color:var(--warn)}.chip.k{border-top-color:var(--crit)}.chip.i{border-top-color:var(--info)}
+.chip.w .v{color:var(--warn)}.chip.k .v{color:var(--crit)}
+.chip.na{opacity:.5}
+@media (max-width:420px){.strip{grid-template-columns:repeat(2,1fr)}}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kpi .l{font-size:12px;color:var(--mut)}.kpi .v{font-size:20px;font-weight:700;white-space:nowrap}
+.kpi .v small{font-family:Geist,sans-serif;font-size:12px;color:var(--mut);font-weight:400;margin-left:3px}
+@media (max-width:520px){.kpis{grid-template-columns:repeat(2,1fr)}}
+
+/* Rundinstrumente */
+.rg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+@media (min-width:640px){.rg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.rgc{background:var(--pan);border-radius:16px;padding:10px 6px;text-align:center}
+.rgc[hidden]{display:none}
+.rgl{font-size:14px;color:#c4c8cd;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rgc svg{width:100%;max-width:200px;display:block;margin:0 auto}
+.rt{fill:none;stroke:var(--pan3);stroke-width:13}
+.rz{fill:none;stroke-width:13;opacity:.45}.rz.w{stroke:var(--warn)}.rz.k{stroke:var(--crit)}
+.rv{fill:none;stroke:var(--acc);stroke-width:13;stroke-linecap:round;transition:stroke-dasharray .25s linear}
+.rv.w{stroke:var(--warn)}.rv.k{stroke:var(--crit)}.rv.i{stroke:var(--info)}
+.rk{stroke:#5b6168;stroke-width:2}
+.rn{stroke:var(--ink);stroke-width:5;stroke-linecap:round;transform-origin:100px 100px;transition:transform .25s linear}
+.rh{fill:var(--ink)}
+.rgc .gs{font-size:12px;color:var(--mut);min-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Kacheln */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:8px}
+.tile{background:var(--pan2);border-radius:12px;padding:10px 12px}
+.tile .l{font-size:12px;color:var(--mut)}
+.tile .v{font-size:24px;font-weight:700;white-space:nowrap}
+.tile .v small{font-family:Geist,sans-serif;font-size:13px;color:var(--mut);font-weight:400;margin-left:3px}
+.tile .s{font-size:12px;color:var(--mut)}
+.bar{height:5px;border-radius:3px;background:var(--pan3);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.tile.w .v{color:var(--warn)}.tile.w .bar i{background:var(--warn)}
+.tile.k .v{color:var(--crit)}.tile.k .bar i{background:var(--crit)}
+
+/* DPF */
+.state{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.ring{width:84px;height:84px}
+.state b{font-size:20px;display:block;line-height:1.2}
+.state span{font-size:14px;color:#c4c8cd}
+.state.run b{color:var(--acc)}
+@keyframes pulse{50%{opacity:.35}}
+.state.run .ring circle.v2{animation:pulse 1.6s ease-in-out infinite}
+.amp{display:flex;gap:6px;margin:6px 0 10px}
+.amp i{flex:1;height:10px;border-radius:5px;background:var(--pan3)}
+.amp i.ok{background:var(--ok)}.amp i.w{background:var(--warn)}.amp i.k{background:var(--crit)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:500;color:var(--mut);text-align:left;font-size:12px;padding:4px 6px 6px 0}
+td{padding:7px 6px 7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+td:last-child,th:last-child{text-align:right;padding-right:0}
+.tips{margin:0;padding-left:18px;font-size:14px;color:#c4c8cd;display:grid;gap:6px}
+
+/* Öl */
+.oil{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
+.oilv{font-size:54px;font-weight:700;line-height:1}
+.oilv small{font-family:Geist,sans-serif;font-size:16px;color:var(--mut);font-weight:500;margin-left:4px}
+.phase{position:relative;height:12px;border-radius:6px;margin:12px 0 4px;background:linear-gradient(90deg,#3a6fd8 0 42.9%,#7fa0c9 42.9% 57.1%,var(--ok) 57.1% 84.3%,var(--warn) 84.3% 91.4%,var(--crit) 91.4%)}
+.phase i{position:absolute;top:-5px;width:4px;height:22px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 6px #000;left:0;transition:left .4s}
+.phl{position:relative;height:16px;font-size:11px;color:var(--mut)}.phl span{position:absolute;transform:translateX(-50%);white-space:nowrap}.phl span:first-child{transform:none}
+
+/* Fehler, Formulare */
+.dtc{border-top:1px solid var(--line);padding:12px 0}
+.dtc:first-of-type{border-top:0}
+.code{font-weight:700;font-size:20px;letter-spacing:.02em;white-space:nowrap;margin-right:4px}
+.dtc p{margin:4px 0;font-size:15px}.dtc .h{color:var(--mut);font-size:14px}
+.dtc a{color:#7fb8ff;font-size:14px}
+.kv{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:6px 12px;font-size:14px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:8px;align-items:end}
+.form label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
+input[type=text],input[type=number],select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px;width:100%}
+.clist{display:grid;gap:6px;margin-top:10px}
+.crow{display:flex;gap:8px;align-items:center;background:var(--pan2);border-radius:10px;padding:6px 6px 6px 12px;font-size:14px}
+.crow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crow button{min-height:36px;padding:0 10px}
+pre{background:var(--bg);border-radius:10px;padding:10px;max-height:300px;overflow:auto;font-size:12px;margin:10px 0 0;white-space:pre-wrap}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label.sw{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}
+label.sw input{width:22px;height:22px;accent-color:var(--acc)}
+.term{display:flex;gap:8px;margin-top:8px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.dlg[hidden]{display:none}
+.dlg>div{background:var(--pan);border-radius:16px;padding:20px;max-width:440px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="topr">
+    <h1>Jumper Monitor</h1>
+    <span class="pill" id="st">nicht verbunden</span>
+    <button id="disc" hidden>Trennen</button>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-v="cockpit">Cockpit</button>
+    <button role="tab" aria-selected="false" data-v="temp">Temperatur</button>
+    <button role="tab" aria-selected="false" data-v="dpf">DPF</button>
+    <button role="tab" aria-selected="false" data-v="motor">Motor &amp; Öl</button>
+    <button role="tab" aria-selected="false" data-v="veh">Fahrzeug</button>
+    <button role="tab" aria-selected="false" data-v="dtc">Fehler<i class="dot" id="dtcDot" hidden></i></button>
+    <button role="tab" aria-selected="false" data-v="more">Mehr</button>
+  </nav>
+</header>
+
+<section class="card conn" id="conn">
+  <h2>Mit dem OBD-Adapter verbinden</h2>
+  <div class="btns">
+    <button class="pri" id="bBle">Bluetooth LE verbinden</button>
+    <button id="bSer" hidden>Klassisches Bluetooth</button>
+    <button id="bDemo">Demo ansehen</button>
+  </div>
+  <ul>
+    <li>Car Scanner und AlfaOBD vorher ganz schließen. Der Adapter spricht immer nur mit einer App.</li>
+    <li>Zündung an, am besten Motor laufen lassen. Bluetooth und Standort am Handy an.</li>
+    <li>Im Auswahlfenster den Vgate wählen (meist „IOS-Vlink“ oder „Android-Vlink“).</li>
+  </ul>
+  <div class="err" id="cErr"></div>
+</section>
+
+<section class="alerts" id="alerts" aria-live="polite"></section>
+
+<!-- ===== Cockpit ===== -->
+<section class="view" id="v-cockpit">
+  <div class="rg" id="gCock"></div>
+  <div class="strip" id="strip"></div>
+  <div class="card">
+    <h3>Diese Fahrt <span class="tag" id="tripTag">–</span></h3>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Strecke</div><div class="v num" id="kDist">–</div></div>
+      <div class="kpi"><div class="l">Fahrzeit</div><div class="v num" id="kTime">–</div></div>
+      <div class="kpi"><div class="l">Ø Verbrauch</div><div class="v num" id="kAvg">–</div></div>
+      <div class="kpi"><div class="l">Spitze</div><div class="v num" id="kPeak">–</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Temperatur ===== -->
+<section class="view" id="v-temp" hidden>
+  <div class="rg" id="gTemp"></div>
+  <p class="note">Rote und gelbe Bereiche auf der Skala zeigen, ab wann es kritisch wird. Instrumente für Werte, die dein Steuergerät nicht liefert, werden nach dem Verbinden ausgeblendet.</p>
+</section>
+
+<!-- ===== DPF ===== -->
+<section class="view" id="v-dpf" hidden>
+  <div class="card">
+    <div class="state" id="dState">
+      <svg class="ring" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="34" fill="none" stroke="var(--pan3)" stroke-width="9"/><circle class="v2" id="dRing" cx="42" cy="42" r="34" fill="none" stroke="var(--ok)" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 42 42)"/><text id="dRingT" x="42" y="47" text-anchor="middle" class="gt" style="font-size:14px;fill:var(--ink)">–</text></svg>
+      <div><b id="dTitle">Noch keine Daten</b><span id="dText">Nach dem Verbinden erscheint hier der Zustand des Partikelfilters.</span></div>
+    </div>
+  </div>
+  <div class="rg" id="gDpf"></div>
+  <div class="card"><h3>Messwerte Abgas</h3><div class="tiles" id="tDpf"></div>
+    <p class="note" id="dpfNote">Was der Motor über Standard-OBD liefert, steht hier. Die genaue Rußbeladung in Gramm gibt nur das Herstellerprotokoll her, die kannst du unter „Mehr → Eigene Werte“ ergänzen.</p></div>
+  <div class="card">
+    <h3>Fahrprofil für den Filter <span class="tag" id="profTag">–</span></h3>
+    <div class="amp" id="amp"></div>
+    <p class="note" id="profTxt" style="margin-top:0">Die letzten fünf Fahrten werden bewertet. Sammle ein paar Fahrten, dann wird die Einschätzung aussagekräftig.</p>
+    <table><thead><tr><th>Fahrt</th><th>Dauer</th><th>Strecke</th><th>heiß</th></tr></thead><tbody id="tripsT"></tbody></table>
+  </div>
+  <div class="card">
+    <h3>Erkannte Regenerationen</h3>
+    <table><thead><tr><th>Beginn</th><th>Dauer</th><th>max. Temp.</th></tr></thead><tbody id="regT"><tr><td colspan="3" class="note">Noch keine aufgezeichnet.</td></tr></tbody></table>
+  </div>
+  <div class="card">
+    <h3>Den Filter gesund halten</h3>
+    <ul class="tips">
+      <li>Regenerieren kann der 2,2 BlueHDi nur bei Fahrt mit Last: etwa 15–20 Minuten Landstraße oder Autobahn, Drehzahl über 2.000.</li>
+      <li>Läuft eine Regeneration, möglichst nicht abstellen. Abgebrochene Regenerationen füllen den Filter Schritt für Schritt.</li>
+      <li>Viel Leerlauf und Kurzstrecke verrußen den Filter schnell. Zum Heizen auf dem Stellplatz lieber die Standheizung nutzen.</li>
+      <li>Low-SAPS-Öl nach PSA B71 2290 verwenden, sonst setzt sich der Filter mit Asche zu.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===== Motor & Öl ===== -->
+<section class="view" id="v-motor" hidden>
+  <div class="rg" id="gMot"></div>
+  <div class="card">
+    <h3>Motoröl <span class="tag" id="oilTag">–</span></h3>
+    <div class="oil">
+      <div class="oilv num" id="oilV">–<small>°C</small></div>
+      <div><b id="oilT">Noch keine Daten</b><div class="note" id="oilX" style="margin-top:2px"></div></div>
+    </div>
+    <div class="phase"><i id="oilN"></i></div>
+    <div class="phl"><span style="left:0">kalt</span><span style="left:42.9%">60</span><span style="left:57.1%">80</span><span style="left:71%">betriebswarm</span><span style="left:91.4%">128 °C</span></div>
+  </div>
+  <div class="card">
+    <h3>Öldruck <span class="tag" id="opTag">nicht über OBD</span></h3>
+    <div id="opBox"><p style="margin:0;font-size:15px">Der Jumper hat keinen Öldruck<em>sensor</em>, sondern nur einen Öldruck<em>schalter</em>. Der meldet nur „Druck da“ oder „kein Druck“ und schaltet die rote Ölkanne im Kombiinstrument. Einen Messwert in bar gibt es im Fahrzeug nicht, deshalb kann ihn auch keine OBD-App anzeigen.</p>
+    <p class="note">Wer den Druck wirklich sehen will, braucht einen nachgerüsteten Sensor mit eigener Anzeige. Leuchtet die Ölkanne während der Fahrt: sofort anhalten und Motor aus.</p></div>
+  </div>
+  <div class="card"><h3>Alle Werte Motor und Antrieb</h3><div class="tiles" id="tMot"></div></div>
+  <div class="card" id="cCus" hidden><h3>Eigene Werte</h3><div class="tiles" id="tCus"></div></div>
+</section>
+
+<!-- ===== Fahrzeug ===== -->
+<section class="view" id="v-veh" hidden>
+  <div class="rg" id="gVeh"></div>
+  <div class="card"><h3>Elektrik, Umgebung, Fahrzeug</h3><div class="tiles" id="tVeh"></div></div>
+</section>
+
+<!-- ===== Fehler ===== -->
+<section class="view" id="v-dtc" hidden>
+  <div class="card">
+    <h3>Fehlerspeicher</h3>
+    <div class="btns">
+      <button class="pri" id="bRead" disabled>Fehler auslesen</button>
+      <button id="bClear" disabled>Fehler löschen…</button>
+    </div>
+    <div id="dtcs"><p class="note">Noch nicht ausgelesen. Gelesen werden gespeicherte, anstehende und permanente Codes aller Steuergeräte, die über OBD antworten.</p></div>
+  </div>
+</section>
+
+<!-- ===== Mehr ===== -->
+<section class="view" id="v-more" hidden>
+  <div class="card">
+    <h3>Fahrzeugdaten</h3>
+    <div class="form">
+      <label>Leistung laut Schein (PS)<input type="number" id="cfPs" inputmode="numeric"></label>
+      <label>Max. Drehmoment (Nm)<input type="number" id="cfNm" inputmode="numeric"></label>
+    </div>
+    <p class="note">Voreingestellt: 2,2 BlueHDi 165 mit 121 kW (165 PS) und 370 Nm. Danach richten sich die Skalen und die Schätzung, falls das Steuergerät kein Drehmoment meldet.</p>
+  </div>
+  <div class="card">
+    <h3>Eigene Werte (Mode 22)</h3>
+    <p class="note" style="margin-top:0">Für Werte, die nur im Herstellerprotokoll stehen, z. B. Rußbeladung oder AdBlue-Menge. Die Adresse (DID) und Formel findest du in Foren oder im Car-Scanner-Profil. Variablen: A, B, C, D … für die Datenbytes.</p>
+    <form class="form" id="cForm" style="margin-top:10px">
+      <label>Name<input type="text" id="cName" placeholder="Rußbeladung" required></label>
+      <label>Header<input type="text" id="cHdr" placeholder="7E0" value="7E0" required></label>
+      <label>Befehl<input type="text" id="cCmd" placeholder="22xxxx" required></label>
+      <label>Formel<input type="text" id="cF" placeholder="(A*256+B)/100" value="A" required></label>
+      <label>Einheit<input type="text" id="cU" placeholder="g"></label>
+      <label>Anzeigen als<select id="cMap"><option value="">eigener Wert</option><option value="soot">DPF-Beladung</option><option value="oilp">Öldruck</option></select></label>
+      <button class="pri">Hinzufügen</button>
+    </form>
+    <div class="clist" id="cList"></div>
+  </div>
+  <div class="card">
+    <h3>Software und Fahrzeug</h3>
+    <div class="btns"><button class="pri" id="bSw" disabled>Auslesen</button></div>
+    <dl class="kv" id="sw"><dt>Status</dt><dd>Noch nicht gelesen</dd></dl>
+  </div>
+  <div class="card">
+    <h3>Aufzeichnung und Optionen</h3>
+    <div class="row">
+      <button id="bRec" disabled>Aufzeichnung starten</button>
+      <button id="bCsv" disabled>CSV speichern</button>
+      <span class="note" id="recN" style="margin:0"></span>
+    </div>
+    <div class="row">
+      <label class="sw"><input type="checkbox" id="oSnd" checked> Warnton bei kritischen Meldungen</label>
+      <label class="sw"><input type="checkbox" id="oWake" checked> Display wach halten</label>
+    </div>
+  </div>
+  <div class="card"><h3>Meldungsverlauf</h3><div id="hist" class="note" style="margin:0">Noch keine Meldungen.</div></div>
+  <div class="card">
+    <h3>Verfügbare Werte</h3>
+    <div id="avail" class="note" style="margin:0">Nach dem Verbinden siehst du hier, welche Werte dein Steuergerät liefert.</div>
+  </div>
+  <div class="card">
+    <h3>Terminal</h3>
+    <p class="note" style="margin:0">Eigene ELM327-Befehle, z. B. <code>ATRV</code>, <code>0105</code> oder <code>ATSH7E0</code> und danach <code>22xxxx</code>.</p>
+    <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
+    <pre id="raw"></pre>
+  </div>
+</section>
+
+<div class="dlg" id="dlg" hidden><div>
+  <h3>Fehlerspeicher wirklich löschen?</h3>
+  <p>Nur mit Zündung an und Motor aus. Gelöscht werden auch die Bereitschaftstests, die Werkstatt sieht dann zunächst „nicht bereit“. Ein echter Defekt meldet sich wieder.</p>
+  <p class="note">Notiere dir die Codes vorher.</p>
+  <div class="btns"><button id="dNo">Abbrechen</button><button class="pri" id="dYes">Löschen</button></div>
+</div></div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const hx=(n,l=2)=>n.toString(16).toUpperCase().padStart(l,'0');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const CFG=Object.assign({ps:165,nm:370},LS.get('jm_cfg',{}));
+let CUS=LS.get('jm_cus',[]);
+
+/* ---------- OBD-Messwerte: Länge in Bytes und Umrechnung ---------- */
+const t10=(a,b)=>(a*256+b)/10-40;
+const P={
+ 0x01:['Status MKL',4,b=>{V.mil=!!(b[0]&0x80);V.ndtc=b[0]&0x7f}],
+ 0x04:['Motorlast',1,b=>V.load=b[0]*100/255],
+ 0x05:['Kühlmittel',1,b=>V.ect=b[0]-40],
+ 0x0B:['Ladedruck (abs.)',1,b=>V.map=b[0]],
+ 0x0C:['Drehzahl',2,b=>V.rpm=(b[0]*256+b[1])/4],
+ 0x0D:['Geschwindigkeit',1,b=>V.spd=b[0]],
+ 0x0F:['Ansaugluft',1,b=>V.iat=b[0]-40],
+ 0x10:['Luftmasse',2,b=>V.maf=(b[0]*256+b[1])/100],
+ 0x1F:['Laufzeit',2,b=>V.run=(b[0]*256+b[1])/60],
+ 0x21:['km mit MKL',2,b=>V.dmil=b[0]*256+b[1]],
+ 0x23:['Raildruck',2,b=>V.rail=(b[0]*256+b[1])/10],
+ 0x2C:['AGR Soll',1,b=>V.egr=b[0]*100/255],
+ 0x2D:['AGR Abweichung',1,b=>V.egrE=b[0]*100/128-100],
+ 0x2F:['Tank',1,b=>V.fuel=b[0]*100/255],
+ 0x31:['km seit Löschen',2,b=>V.dclr=b[0]*256+b[1]],
+ 0x33:['Luftdruck',1,b=>V.baro=b[0]],
+ 0x42:['Steuergerätespannung',2,b=>V.ecuv=(b[0]*256+b[1])/1000],
+ 0x46:['Außentemperatur',1,b=>V.amb=b[0]-40],
+ 0x49:['Fahrpedal',1,b=>V.ped=b[0]*100/255],
+ 0x5A:['Fahrpedal relativ',1,b=>V.ped=b[0]*100/255],
+ 0x5C:['Öltemperatur',1,b=>V.oil=b[0]-40],
+ 0x5E:['Verbrauch',2,b=>V.rate=(b[0]*256+b[1])/20],
+ 0x61:['Drehmoment Wunsch',1,b=>V.tqDem=b[0]-125],
+ 0x62:['Drehmoment Ist',1,b=>V.tqPct=b[0]-125],
+ 0x63:['Referenz-Drehmoment',2,b=>V.tqRef=b[0]*256+b[1]],
+ 0x70:['Ladedruck Soll/Ist',9,b=>{if(b[0]&1)V.bCmd=(b[1]*256+b[2])*0.03125;if(b[0]&2)V.bAct=(b[3]*256+b[4])*0.03125}],
+ 0x78:['Abgastemperatur',9,b=>{if(b[0]&1)V.egt1=t10(b[1],b[2]);if(b[0]&2)V.egt2=t10(b[3],b[4]);if(b[0]&4)V.egt3=t10(b[5],b[6])}],
+ 0x7A:['DPF Differenzdruck',7,b=>{if(b[0]&1){let d=b[1]*256+b[2];if(d>32767)d-=65536;V.dp=d/100*10}}],
+ 0x7C:['DPF-Temperatur',9,b=>{if(b[0]&1)V.dIn=t10(b[1],b[2]);if(b[0]&2)V.dOut=t10(b[3],b[4])}],
+ 0x85:['AdBlue',10,b=>{V.adb=b[5]*100/255}],
+ 0x8B:['DPF-Regeneration',7,b=>{V.rg=!!(b[1]&1);V.rgTrig=b[2]*100/255;V.rgMin=b[3]*256+b[4];V.rgKm=b[5]*256+b[6]}],
+ 0xA6:['Kilometerstand',4,b=>V.odo=((b[0]<<24>>>0)+(b[1]<<16)+(b[2]<<8)+b[3])/10]
+};
+const FAST=[0x0C,0x0D,0x04,0x62,0x0B,0x70],MED=[0x05,0x5C,0x5E,0x0F,0x23,0x10,0x7A,0x7C,0x78,0x8B,0x49,0x2C,0x61],SLOW=[0x33,0x46,0x2F,0x42,0x1F,0x31,0x21,0x85,0xA6,0x63,0x2D,0x01];
+
+/* ---------- Drehmomentkurve 2,2 BlueHDi 165 (für die Schätzung) ---------- */
+const TQ=[[0,0],[600,120],[1000,220],[1250,300],[1500,345],[1750,370],[2750,370],[3000,352],[3500,320],[3750,308],[4000,280],[4500,210],[5000,150]];
+function tqMax(r){for(let i=1;i<TQ.length;i++)if(r<=TQ[i][0]){const[a,x]=TQ[i-1],[b,y]=TQ[i];return(x+(y-x)*(r-a)/(b-a))*CFG.nm/370}return 150*CFG.nm/370}
+
+const DB={
+P0001:['k','Kraftstoffmengenregler – Stromkreis','Stecker an der Hochdruckpumpe prüfen; oft Notlauf.'],
+P0087:['k','Raildruck zu niedrig','Häufigste Ursache beim BlueHDi: zugesetzter Dieselfilter oder Luft im Kraftstoffsystem. Danach Hochdruckpumpe/Druckregler.'],
+P0088:['k','Raildruck zu hoch','Druckregler oder Raildrucksensor prüfen lassen.'],
+P0089:['w','Kraftstoffdruckregler – Funktion','Regelventil an der Pumpe bzw. Rail prüfen.'],
+P0093:['k','Kraftstoffleck erkannt (groß)','Sofort anhalten, Dieselgeruch? Leitungen und Injektoren auf Undichtigkeit prüfen.'],
+P0045:['w','Turbolader-Ladedruckregelung – Stromkreis','Stecker und Unterdruck-/Elektrosteller am Turbo prüfen.'],
+P0046:['w','Turbolader-Ladedruckregelung – Bereich/Funktion','Steller am Turbo schwergängig? Verkokung möglich.'],
+P0068:['w','Luftmasse/Ansaugdruck unplausibel','Undichtigkeit im Ansaugtrakt oder LMM verschmutzt.'],
+P0069:['i','Ansaugdruck/Luftdruck unplausibel','Ladedrucksensor oder Luftdrucksensor prüfen.'],
+P0100:['w','Luftmassenmesser – Stromkreis','Stecker und Kabel des LMM prüfen.'],
+P0101:['w','Luftmassenmesser – Bereich/Funktion','LMM verschmutzt oder Falschluft hinter dem LMM.'],
+P0102:['w','Luftmassenmesser – Signal zu niedrig',''],
+P0103:['w','Luftmassenmesser – Signal zu hoch',''],
+P0106:['w','Ladedrucksensor – Bereich/Funktion','Sensor verölt oder Schlauch undicht.'],
+P0107:['w','Ladedrucksensor – Signal zu niedrig',''],
+P0108:['w','Ladedrucksensor – Signal zu hoch',''],
+P0110:['i','Ansauglufttemperatursensor – Stromkreis',''],
+P0112:['i','Ansauglufttemperatursensor – Signal zu niedrig',''],
+P0113:['i','Ansauglufttemperatursensor – Signal zu hoch',''],
+P0115:['w','Kühlmitteltemperatursensor – Stromkreis','Temperaturanzeige nicht trauen, Lüfter läuft eventuell dauerhaft.'],
+P0116:['w','Kühlmitteltemperatursensor – Bereich/Funktion',''],
+P0117:['w','Kühlmitteltemperatursensor – Signal zu niedrig',''],
+P0118:['w','Kühlmitteltemperatursensor – Signal zu hoch',''],
+P0128:['w','Kühlmittel unter Regeltemperatur','Thermostat hängt meist offen. Folge: höherer Verbrauch, DPF regeneriert schlechter.'],
+P0130:['i','Lambdasonde vor Kat – Stromkreis',''],
+P0190:['w','Raildrucksensor – Stromkreis',''],
+P0191:['w','Raildrucksensor – Bereich/Funktion',''],
+P0192:['w','Raildrucksensor – Signal zu niedrig',''],
+P0193:['w','Raildrucksensor – Signal zu hoch',''],
+P0200:['k','Einspritzventile – Stromkreis',''],
+P0201:['k','Injektor Zylinder 1 – Stromkreis','Stecker am Injektor prüfen; sonst Injektor testen lassen.'],
+P0202:['k','Injektor Zylinder 2 – Stromkreis','Stecker am Injektor prüfen; sonst Injektor testen lassen.'],
+P0203:['k','Injektor Zylinder 3 – Stromkreis','Stecker am Injektor prüfen; sonst Injektor testen lassen.'],
+P0204:['k','Injektor Zylinder 4 – Stromkreis','Stecker am Injektor prüfen; sonst Injektor testen lassen.'],
+P0217:['k','Motor überhitzt','Sofort anhalten und abkühlen lassen. Kühlmittelstand nur bei kaltem Motor prüfen.'],
+P0219:['i','Drehzahl überschritten','Wurde zu hoch gedreht, z. B. beim Zurückschalten.'],
+P0234:['w','Turbolader – Überladung','Steller am Turbo hängt? Motor geht in Notlauf.'],
+P0237:['w','Ladedrucksensor – Signal zu niedrig',''],
+P0238:['w','Ladedrucksensor – Signal zu hoch',''],
+P0299:['w','Ladedruck zu niedrig','Ladeluftschläuche und Schellen auf Risse/Ölfilm prüfen, Ladeluftkühler undicht? Danach Turbo-Steller.'],
+P0300:['k','Verbrennungsaussetzer erkannt','Injektoren prüfen lassen (Rücklaufmengentest).'],
+P0301:['k','Aussetzer Zylinder 1',''],P0302:['k','Aussetzer Zylinder 2',''],P0303:['k','Aussetzer Zylinder 3',''],P0304:['k','Aussetzer Zylinder 4',''],
+P0335:['k','Kurbelwellensensor – Stromkreis','Motor kann ausgehen oder nicht anspringen.'],
+P0340:['w','Nockenwellensensor – Stromkreis',''],
+P0380:['w','Glühanlage – Heizkreis A','Glühkerzen oder Glühzeitsteuergerät prüfen; Kaltstart im Winter wird schwer.'],
+P0382:['w','Glühanlage – Heizkreis B',''],
+P0400:['w','Abgasrückführung – Durchfluss','AGR-Ventil oder AGR-Kühler verkokt.'],
+P0401:['w','AGR-Durchfluss zu gering','AGR-Ventil verkokt, typisch bei viel Kurzstrecke und Leerlauf. Reinigen oder tauschen.'],
+P0402:['w','AGR-Durchfluss zu hoch','AGR-Ventil schließt nicht, oft verkokt.'],
+P0403:['w','AGR-Ventil – Stromkreis',''],
+P0404:['w','AGR-Ventil – Bereich/Funktion',''],
+P0405:['w','AGR-Positionssensor – Signal zu niedrig',''],
+P0406:['w','AGR-Positionssensor – Signal zu hoch',''],
+P0420:['w','Katalysator – Wirkungsgrad zu gering',''],
+P0470:['w','Abgasdrucksensor – Stromkreis',''],
+P0471:['w','Abgasdrucksensor – Bereich/Funktion',''],
+P0480:['w','Kühlerlüfter 1 – Steuerkreis','Lüfter läuft eventuell nicht an: Überhitzungsgefahr im Stau und am Berg.'],
+P0488:['w','AGR-/Ansaugdrosselklappe – Bereich',''],
+P0500:['w','Geschwindigkeitssignal','Signal kommt meist vom ABS; Tempomat fällt oft aus.'],
+P0504:['i','Bremslichtschalter – Signale unplausibel','Bremslichtschalter tauschen, kostet wenig. Tempomat funktioniert sonst nicht.'],
+P0544:['w','Abgastemperatursensor 1 – Stromkreis',''],
+P0545:['w','Abgastemperatursensor 1 – Signal zu niedrig',''],
+P0546:['w','Abgastemperatursensor 1 – Signal zu hoch',''],
+P0560:['w','Bordspannung – Fehler','Batterie und Lichtmaschine prüfen.'],
+P0562:['w','Bordspannung zu niedrig','Batterie laden/testen, Lichtmaschine und Masseband prüfen.'],
+P0563:['w','Bordspannung zu hoch','Laderegler der Lichtmaschine prüfen.'],
+P0571:['i','Bremslichtschalter – Stromkreis',''],
+P0600:['w','Kommunikation Steuergerät (intern)',''],
+P0601:['k','Motorsteuergerät – Speicherfehler','Werkstatt: Software prüfen/neu aufspielen.'],
+P0606:['k','Motorsteuergerät – Prozessor',''],
+P0615:['w','Anlasserrelais – Stromkreis',''],
+P0627:['w','Kraftstoffpumpe – Steuerkreis',''],
+P0641:['w','Sensor-Referenzspannung A',''],
+P0670:['w','Glühzeitsteuergerät – Stromkreis',''],
+P0671:['w','Glühkerze Zylinder 1','Glühkerze messen/tauschen.'],P0672:['w','Glühkerze Zylinder 2','Glühkerze messen/tauschen.'],P0673:['w','Glühkerze Zylinder 3','Glühkerze messen/tauschen.'],P0674:['w','Glühkerze Zylinder 4','Glühkerze messen/tauschen.'],
+P0683:['w','Glühzeitsteuergerät – Kommunikation',''],
+P0700:['w','Getriebesteuerung meldet Fehler','Getriebesteuergerät separat auslesen.'],
+P2002:['w','Partikelfilter – Wirkungsgrad zu gering','Filter verrußt oder beschädigt. Erst 20–30 Minuten zügig Autobahn fahren (über 2.500 U/min), damit er regenerieren kann.'],
+P2031:['w','Abgastemperatursensor 2 – Stromkreis',''],
+P2032:['w','Abgastemperatursensor 2 – Signal zu niedrig',''],
+P2033:['w','Abgastemperatursensor 2 – Signal zu hoch',''],
+P2047:['w','AdBlue-Dosierventil – Stromkreis',''],
+P203F:['w','AdBlue-Stand zu niedrig','AdBlue nachfüllen. Countdown zur Startsperre im Kombiinstrument beachten.'],
+P20B9:['w','AdBlue-Heizung – Stromkreis',''],
+P20E8:['w','AdBlue-Druck zu niedrig','Pumpe oder Leitung im AdBlue-System; beim BlueHDi ein verbreitetes Thema.'],
+P20EE:['w','SCR-Kat – Wirkungsgrad zu gering','AdBlue-Qualität, Dosierventil oder NOx-Sensor prüfen. Startsperre-Countdown im Blick behalten.'],
+P2200:['w','NOx-Sensor 1 – Stromkreis',''],
+P2201:['w','NOx-Sensor 1 – Bereich/Funktion',''],
+P229F:['w','NOx-Sensor 2 – Bereich/Funktion',''],
+P2263:['w','Turbolader-Ladedrucksystem – Leistung','Wie P0299: Undichtigkeit oder Turbo-Steller.'],
+P2299:['i','Brems- und Fahrpedal gleichzeitig',''],
+P242F:['w','Partikelfilter – Aschegrenze erreicht','Filter muss gereinigt oder getauscht werden.'],
+P2452:['w','DPF-Differenzdrucksensor – Stromkreis',''],
+P2453:['w','DPF-Differenzdrucksensor – Bereich/Funktion','Schläuche zum Sensor rissig oder verstopft? Häufige, günstige Ursache.'],
+P2454:['w','DPF-Differenzdrucksensor – Signal zu niedrig',''],
+P2455:['w','DPF-Differenzdrucksensor – Signal zu hoch',''],
+P2458:['w','DPF-Regeneration dauert zu lange','Längere Strecke zügig fahren; bleibt der Fehler: Werkstatt-Regeneration.'],
+P2463:['w','Partikelfilter – zu viel Ruß','Zügige Fahrt auf Landstraße/Autobahn; bei hoher Beladung Werkstatt-Regeneration, sonst droht Filtertausch.'],
+P2563:['w','Turbolader-Stellungssensor – Bereich',''],
+P2BA9:['w','NOx zu hoch – zu wenig AdBlue','AdBlue-Stand und -Qualität prüfen.'],
+P2BAD:['w','NOx zu hoch – Ursache unbekannt','AdBlue-System und NOx-Sensoren prüfen lassen.'],
+U0001:['w','CAN-Bus – Kommunikationsfehler','Steckverbindungen, Batteriespannung prüfen. Nach Batterieproblemen oft harmlos.'],
+U0100:['w','Keine Verbindung zum Motorsteuergerät',''],
+U0101:['w','Keine Verbindung zum Getriebesteuergerät',''],
+U0121:['w','Keine Verbindung zum ABS-Steuergerät',''],
+U0140:['w','Keine Verbindung zum Bordnetzsteuergerät (BSI)',''],
+U0155:['i','Keine Verbindung zum Kombiinstrument',''],
+U0401:['w','Ungültige Daten vom Motorsteuergerät','']
+};
+function area(c){const t=c[0],n=c[1],g=c[2];
+ if(t==='U')return 'Kommunikation zwischen Steuergeräten';
+ if(t==='B')return 'Karosserie (Licht, Airbag, Komfort)';
+ if(t==='C')return 'Fahrwerk (ABS, ESP, Lenkung)';
+ if(n==='1'||n==='3')return 'Herstellerspezifischer Code (PSA/Fiat). Genaue Bedeutung mit AlfaOBD oder in der Werkstatt klären.';
+ const m0={'0':'Kraftstoff- und Luftzumessung','1':'Kraftstoff- und Luftzumessung','2':'Einspritzung','3':'Verbrennung/Glühanlage','4':'Abgasnachbehandlung (AGR, Kat, DPF)','5':'Geschwindigkeit, Leerlauf, Bordspannung','6':'Steuergerät und Ausgänge','7':'Getriebe','8':'Getriebe'};
+ const m2={'0':'Abgasnachbehandlung/Kraftstoff','1':'Drosselklappe/Fahrpedal','2':'Sensoren (NOx, Luftdruck)','4':'Abgasnachbehandlung (AGR, DPF)','5':'Ladedruck/Hilfssysteme','7':'Getriebe','A':'Abgasnachbehandlung (SCR/AdBlue)','B':'Abgasnachbehandlung (SCR/AdBlue)'};
+ return 'Bereich (grob): '+((n==='2'?m2:m0)[g]||'Antrieb');}
+
+
+/* ---------- ELM327 ---------- */
+let tr=null;
+const elm={buf:'',w:null,t:0,q:Promise.resolve(),
+ feed(s){this.buf+=s;const i=this.buf.indexOf('>');if(i>=0&&this.w){const r=this.buf.slice(0,i);this.buf=this.buf.slice(i+1);const w=this.w;this.w=null;clearTimeout(this.t);w(r)}},
+ send(cmd,to=3000){
+  const p=this.q.then(()=>new Promise(res=>{if(!tr)return res('');this.buf='';this.w=res;this.t=setTimeout(()=>{this.w=null;res('TIMEOUT')},to);Promise.resolve(tr.write(cmd+'\r')).catch(()=>{})}));
+  this.q=p.catch(()=>{});
+  return p.then(r=>{r=r.replace(/\r/g,'\n').replace(/\n+/g,'\n').trim();raw('> '+cmd+'\n'+r);return r})}};
+function parse(r){const e={},st={};
+ for(let ln of r.split('\n')){ln=ln.trim().replace(/^[0-9A-F]:\s*/i,'');if(!/^[0-9A-F ]+$/i.test(ln))continue;const t=ln.split(/\s+/);if(t.length<2)continue;
+  let h,d;
+  if(t[0].length===3){h=t[0].toUpperCase();d=t.slice(1)}
+  else if(t.length>5&&t[0]==='18'){h=t.slice(0,4).join('');d=t.slice(4)}
+  else{h='ECU';d=t}
+  d=d.map(x=>parseInt(x,16));
+  if(h==='ECU'){(e[h]=e[h]||[]).push(...d);continue}
+  const ty=d[0]>>4;
+  if(ty===0)e[h]=d.slice(1,1+(d[0]&15));
+  else if(ty===1)st[h]={n:((d[0]&15)<<8)|d[1],b:d.slice(2)};
+  else if(ty===2&&st[h])st[h].b.push(...d.slice(1));
+ }
+ for(const h in st)e[h]=st[h].b.slice(0,st[h].n);
+ return e}
+const order=e=>Object.keys(e).sort((a,b)=>(a==='7E8'?-1:0)-(b==='7E8'?-1:0)||a.localeCompare(b));
+/* mehrere PIDs in einer Anfrage, Antwort zerlegen */
+async function q(pids,to){
+ const e=parse(await elm.send('01'+pids.map(p=>hx(p)).join(''),to)),out={};
+ for(const h of order(e)){const b=e[h];if(b[0]!==0x41)continue;let i=1;
+  while(i<b.length){const p=b[i];const L=p%32===0?4:P[p]?P[p][1]:null;if(L==null)break;if(!(p in out))out[p]=b.slice(i+1,i+1+L);i+=1+L}}
+ return out}
+async function supported(){const s=new Set();
+ for(let base=0;base<=0xC0;base+=0x20){if(base&&!s.has(base))break;const r=await q([base],base?3000:15000);const b=r[base];if(!b)break;
+  for(let i=0;i<32;i++)if(b[i>>3]&(0x80>>(i&7)))s.add(base+i+1)}
+ return s}
+const dcode=(a,b)=>'PCBU'[a>>6]+((a>>4)&3)+hx(a&15,1)+hx(b);
+async function dtcs(mode){const e=parse(await elm.send(mode,6000)),rsp=parseInt(mode,16)+0x40,out=[];
+ for(const h in e){const b=e[h];if(b[0]!==rsp)continue;for(let i=2;i+1<b.length;i+=2){if(!b[i]&&!b[i+1])continue;out.push({c:dcode(b[i],b[i+1]),h})}}return out}
+async function info(sub){const e=parse(await elm.send('09'+sub,6000)),res={};for(const h in e){const b=e[h];if(b[0]===0x49&&b[1]===parseInt(sub,16))res[h]=b.slice(3)}return res}
+const ascii=b=>String.fromCharCode(...b.filter(x=>x>=32&&x<127)).trim();
+const ECU={'7E8':'Motor','7E9':'Getriebe',ECU:'Steuergerät'};
+const ecuName=h=>ECU[h]||('Steuergerät '+h);
+
+/* ---------- Verbindungen ---------- */
+const enc=new TextEncoder(),dec=new TextDecoder();
+async function bleOpen(){
+ const SV=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+ const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SV});
+ const g=await dev.gatt.connect();let rx,tx;
+ for(const s of await g.getPrimaryServices()){let r=null,t=null;
+  for(const c of await s.getCharacteristics()){if(!r&&(c.properties.notify||c.properties.indicate))r=c;if(!t&&(c.properties.write||c.properties.writeWithoutResponse))t=c}
+  if(r&&t){rx=r;tx=t;break}}
+ if(!rx)throw new Error('Kein OBD-Datenkanal auf diesem Gerät gefunden. Ist es der OBD-Adapter?');
+ await rx.startNotifications();
+ rx.addEventListener('characteristicvaluechanged',ev=>elm.feed(dec.decode(ev.target.value)));
+ dev.addEventListener('gattserverdisconnected',()=>lost('Bluetooth-Verbindung zum Adapter abgebrochen.'));
+ return{name:dev.name||'BLE-Adapter',write:s=>{const d=enc.encode(s);return tx.properties.writeWithoutResponse?tx.writeValueWithoutResponse(d):tx.writeValue(d)},close:()=>g.disconnect()}}
+async function serOpen(){
+ const SPP='00001101-0000-1000-8000-00805f9b34fb';
+ const port=await navigator.serial.requestPort({filters:[{bluetoothServiceClassId:SPP}],allowedBluetoothServiceClassIds:[SPP]});
+ let ok=false;
+ for(let i=0;i<3&&!ok;i++){try{await port.open({baudRate:38400});ok=true}catch(e){if(/already open/i.test(e.message)){ok=true;break}status('verbinde… Versuch '+(i+2),'busy');await sleep(1500)}}
+ if(!ok)throw new Error('Der Adapter lässt sich nicht öffnen. Andere OBD-Apps beenden, Bluetooth aus- und einschalten und erneut versuchen.');
+ const w=port.writable.getWriter(),rd=port.readable.getReader();
+ (async()=>{try{for(;;){const{value,done}=await rd.read();if(done)break;elm.feed(dec.decode(value))}}catch(e){}if(S.on)lost('Serielle Verbindung beendet.')})();
+ return{name:'Bluetooth seriell',write:s=>w.write(enc.encode(s)),close:async()=>{try{await rd.cancel();w.releaseLock();await port.close()}catch(e){}}}}
+
+/* ---------- Demo: simuliert den Jumper ---------- */
+const demo={t0:0,codes:[],mil:false};
+function frames(h,p){const H=b=>b.map(x=>hx(x&255)).join(' ');
+ if(p.length<=7)return h+' '+H([p.length,...p]);
+ const L=[h+' '+H([0x10|(p.length>>8),p.length&255,...p.slice(0,6)])];
+ for(let i=6,s=1;i<p.length;i+=7,s++)L.push(h+' '+H([0x20|(s&15),...p.slice(i,i+7)]));
+ return L.join('\r')}
+function dv(){const t=(Date.now()-demo.t0)/1000,w=0.5+0.5*Math.sin(t/7),cyc=t%90,reg=cyc>30&&cyc<75;
+ const rpm=820+2100*w,load=18+70*w*w;
+ return{t,rpm,spd:Math.round(30+75*w),load,ect:Math.min(88,30+t*1.6),oil:Math.min(98,22+t*1.1),iat:22+8*w,rail:320+1250*w,maf:14+120*w,
+  baro:97,bAct:100+110*w*w,bCmd:102+112*w*w,egt:220+380*w+(reg?260:0),din:200+330*w+(reg?300:0),dp:25+170*w*w,
+  rg:reg,trig:reg?62:41+t%30,volt:14.2+0.15*Math.sin(t),amb:5,fuel:58,adb:63,odo:48213.4+t*0.02,ped:10+80*w*w,egr:reg?0:35*(1-w)}}
+function demoResp(c){
+ if(c.startsWith('AT')){if(c==='ATZ'||c==='ATI')return'ELM327 v2.2 (Demo)';if(c==='ATRV')return dv().volt.toFixed(1)+'V';if(c==='ATDP')return'AUTO, ISO 15765-4 (CAN 11/500)';return'OK'}
+ const v=dv(),w16=x=>{x=Math.max(0,Math.round(x));return[(x>>8)&255,x&255]},T=x=>w16((x+40)*10);
+ if(c.startsWith('01')){
+  const SUP=[...Object.keys(P).map(Number)],pl=[0x41];
+  for(let i=2;i+1<c.length;i+=2){const p=parseInt(c.slice(i,i+2),16);let d=null;
+   if(p%32===0){d=[0,0,0,0];for(let j=1;j<=32;j++){const x=p+j;if(SUP.includes(x)||(j===32&&SUP.some(y=>y>x)))d[(j-1)>>3]|=0x80>>((j-1)&7)}}
+   else{const M={0x01:[(demo.mil?0x80:0)|demo.codes.length,7,0x65,0],0x04:[Math.round(v.load*2.55)],0x05:[Math.round(v.ect+40)],0x0B:[Math.round(v.bAct)],0x0C:w16(v.rpm*4),0x0D:[v.spd],0x0F:[Math.round(v.iat+40)],0x10:w16(v.maf*100),0x1F:w16(v.t),0x21:w16(0),0x23:w16(v.rail*10),0x2C:[Math.round(v.egr*2.55)],0x2D:[128],0x2F:[Math.round(v.fuel*2.55)],0x31:w16(812),0x33:[v.baro],0x42:w16(v.volt*1000),0x46:[v.amb+40],0x49:[Math.round(v.ped*2.55)],0x5C:[Math.round(v.oil+40)],
+     0x61:[Math.round(v.load*0.97+125)],0x62:[Math.round(v.load*0.95+125)],0x63:w16(370),0x70:[3,...w16(v.bCmd*32),...w16(v.bAct*32),0,0,0,0],0x78:[1,...T(v.egt),0,0,0,0,0,0],0x7A:[1,...w16(v.dp*10),0,0,0,0],0x7C:[3,...T(v.din),...T(v.din-25),0,0,0,0],
+     0x85:[0x0F,0,10,0,10,Math.round(v.adb*2.55),0,0,0,0],0x8B:[0x0F,v.rg?3:0,Math.round(v.trig*2.55),...w16(38),...w16(420)],0xA6:(x=>[(x>>>24)&255,(x>>16)&255,(x>>8)&255,x&255])(Math.round(v.odo*10))};
+    d=M[p]||null}
+   if(d)pl.push(p,...d)}
+  return pl.length>1?frames('7E8',pl):'NO DATA'}
+ if(c==='03')return frames('7E8',[0x43,demo.codes.length,...demo.codes.flat()]);
+ if(c==='07'||c==='0A')return frames('7E8',[parseInt(c,16)+0x40,0]);
+ if(c==='04'){demo.codes=[];demo.mil=false;return frames('7E8',[0x44])}
+ const A=s=>[...s].map(x=>x.charCodeAt(0));
+ if(c==='0902')return frames('7E8',[0x49,2,1,...A('VF7YDBMFC12345678')]);
+ if(c==='0904')return frames('7E8',[0x49,4,1,...A('9832113280      ')]);
+ if(c==='090A')return frames('7E8',[0x49,0x0A,1,...A('ECM-EngineControl')]);
+ return'NO DATA'}
+function demoOpen(){demo.t0=Date.now()-25000;demo.codes=[[0x24,0x53]];demo.mil=true;
+ return{name:'Demo',write:s=>{setTimeout(()=>elm.feed(demoResp(s.trim().toUpperCase())+'\r\r>'),30)},close:()=>{}}}
+
+/* ---------- Zustand ---------- */
+const S={on:false,busy:0,sup:new Set(),demo:false,multi:true,mfail:0,rec:null,hold:{},act:{},hist:[],elmv:'',proto:'',trip:null,rgOn:false,rgStart:0,rgMax:0,hotT:0,last:0};
+let V={},audio=null,wake=null;
+function status(t,c){const p=$('#st');p.textContent=t;p.className='pill '+(c||'')}
+async function connect(kind){
+ $('#cErr').textContent='';
+ try{audio=audio||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+ try{
+  status('verbinde…','busy');
+  tr=kind==='ble'?await bleOpen():kind==='ser'?await serOpen():demoOpen();
+  S.demo=kind==='demo';
+  status('initialisiere…','busy');
+  await elm.send('ATZ',5000);await sleep(400);
+  for(const c of['ATE0','ATL0','ATS1','ATH1','ATAT2','ATSP0'])await elm.send(c);
+  S.elmv=(await elm.send('ATI')).split('\n').pop();
+  status('suche Fahrzeug…','busy');
+  S.sup=await supported();
+  if(!S.sup.size)throw new Error('Das Fahrzeug antwortet nicht. Zündung an? Sitzt der Adapter fest in der OBD-Buchse?');
+  S.proto=(await elm.send('ATDP')).split('\n').pop();
+  S.on=true;S.multi=true;S.mfail=0;V={};S.hold={};S.act={};S.rgOn=false;S.hotT=0;S.last=0;
+  S.trip={start:Date.now(),dist:0,fuel:0,fuelEst:false,maxPs:0,maxNm:0,hot:0,high:0,cold:null,run:0};
+  status(S.demo?'Demo':'verbunden · '+tr.name,'on');
+  $('#conn').hidden=true;$('#disc').hidden=false;
+  for(const id of['#bRead','#bClear','#bSw','#bRec'])$(id).disabled=false;
+  keepAwake();buildTiles();renderAvail();loop();
+ }catch(e){
+  const m=e&&e.name==='NotFoundError'?'Kein Gerät ausgewählt.':e&&e.name==='SecurityError'?'Bluetooth ist hier gesperrt. Öffne die Seite direkt in Chrome über https.':(e&&e.message)||String(e);
+  $('#cErr').textContent=m;await stop();status('nicht verbunden')}}
+async function stop(){if(S.on)saveTrip();S.on=false;try{tr&&await tr.close()}catch(e){}tr=null;if(wake){try{wake.release()}catch(e){}wake=null}}
+function lost(m){if(!S.on)return;stop();status('getrennt');$('#conn').hidden=false;$('#disc').hidden=true;$('#cErr').textContent=m}
+async function disconnect(){await stop();status('nicht verbunden');$('#conn').hidden=false;$('#disc').hidden=true;for(const id of['#bRead','#bClear','#bSw','#bRec'])$(id).disabled=true}
+
+/* ---------- Abfrageschleife ---------- */
+async function poll(list){
+ const ps=list.filter(p=>S.sup.has(p));if(!ps.length)return;
+ if(S.multi){
+  for(let i=0;i<ps.length;i+=6){const ch=ps.slice(i,i+6);const r=await q(ch,2500);const n=Object.keys(r).length;
+   for(const p in r)if(P[p])P[p][2](r[p]);
+   if(ch.length>1&&n===0){if(++S.mfail>=2){S.multi=false;break}}else if(n)S.mfail=0}
+  if(S.multi)return}
+ for(const p of ps){if(!S.on||S.busy)return;const r=await q([p],2500);if(r[p])P[p][2](r[p])}}
+async function pollCustom(){
+ if(!CUS.length||S.demo)return;
+ for(const[i,c]of CUS.entries()){
+  try{await elm.send('ATSH'+c.hdr);const req=c.cmd.replace(/\s/g,'').toUpperCase();const e=parse(await elm.send(req,3000));
+   const n=Math.floor(req.length/2),first=parseInt(req.slice(0,2),16)+0x40;
+   for(const h of order(e)){const b=e[h];if(b[0]!==first)continue;const d=b.slice(n);
+    const f=new Function('A','B','C','D','E','F','G','H','return ('+c.f+')');const v=f(...d,0,0,0,0,0,0,0,0);
+    if(isFinite(v)){V['c'+i]=v;if(c.map==='soot')V.soot=v;if(c.map==='oilp')V.oilp=v}break}
+  }catch(e){}}
+ await elm.send('ATSH7DF')}
+async function loop(){let n=0;
+ while(S.on){
+  if(S.busy){await sleep(150);continue}
+  const list=[...FAST];if(n%3===0)list.push(...MED);if(n%20===0)list.push(...SLOW);
+  await poll(list);
+  if(!S.on)break;
+  if(n%4===0){const m=(await elm.send('ATRV')).match(/(\d+(?:\.\d+)?)\s*V/i);if(m)V.volt=+m[1];else if(V.ecuv)V.volt=V.ecuv}
+  if(n%25===5)await pollCustom();
+  compute();render();rules();record();n++;
+  await sleep(S.demo?200:20)}}
+
+/* ---------- Berechnungen ---------- */
+function compute(){
+ const now=Date.now(),dt=S.last?Math.min(5,(now-S.last)/1000):0;S.last=now;
+ const run=V.rpm>400;
+ if(!run){V.nm=0;V.tqSrc=V.tqPct!=null&&V.tqRef?'gemessen':'geschätzt'}
+ else if(V.tqPct!=null&&V.tqRef){V.nm=Math.max(0,V.tqPct/100*V.tqRef);V.tqSrc='gemessen'}
+ else if(V.load!=null){V.nm=V.load/100*tqMax(V.rpm);V.tqSrc='geschätzt'}
+ if(V.nm!=null&&V.rpm!=null){V.kw=V.nm*V.rpm/9549;V.ps=V.kw*1.35962}
+ if(V.rate!=null){V.lh=V.rate;V.lhEst=false}else if(V.kw!=null){V.lh=run?0.6+V.kw*0.265:0;V.lhEst=true}
+ V.l100=V.lh!=null&&V.spd>5?V.lh/V.spd*100:null;
+ if(V.bAct!=null&&V.baro!=null){V.boost=Math.max(0,(V.bAct-V.baro)/100);if(V.bCmd!=null)V.boostS=Math.max(0,(V.bCmd-V.baro)/100)}
+ else if(V.map!=null&&V.baro!=null)V.boost=Math.max(0,(V.map-V.baro)/100);
+ /* Regeneration erkennen */
+ const T=V.dIn??V.egt1;V.dT=T;
+ if(T!=null&&T>=470)S.hotT+=dt;else S.hotT=Math.max(0,S.hotT-dt*2);
+ let rg=null,src='';
+ if(V.rg!=null){rg=V.rg;src='Steuergerät'}else if(T!=null){rg=S.hotT>20;src='Temperatur'}
+ V.rgNow=rg;V.rgSrc=src;
+ if(rg&&!S.rgOn){S.rgOn=true;S.rgStart=now;S.rgMax=T||0}
+ if(rg&&T)S.rgMax=Math.max(S.rgMax,T);
+ if(!rg&&S.rgOn&&rg!==null){S.rgOn=false;const dur=(now-S.rgStart)/60000;if(dur>1.5){const L=LS.get('jm_regen',[]);L.unshift({t:S.rgStart,min:dur,max:S.rgMax,src});LS.set('jm_regen',L.slice(0,20));renderRegen()}}
+ /* Fahrt */
+ const tp=S.trip;if(tp&&dt){
+  if(tp.cold==null&&V.ect!=null)tp.cold=V.ect<40;
+  if(run)tp.run+=dt;
+  if(V.spd!=null)tp.dist+=V.spd*dt/3600;
+  if(V.lh!=null){tp.fuel+=V.lh*dt/3600;tp.fuelEst=tp.fuelEst||V.lhEst}
+  if(T!=null&&T>=350)tp.hot+=dt;
+  if(V.rpm>2000&&V.spd>60)tp.high+=dt;
+  if(V.ps>tp.maxPs)tp.maxPs=V.ps;if(V.nm>tp.maxNm)tp.maxNm=V.nm}}
+function saveTrip(){const tp=S.trip;if(!tp||tp.run<60)return;
+ const L=LS.get('jm_trips',[]);L.unshift({t:tp.start,min:tp.run/60,km:tp.dist,hot:tp.hot/60,high:tp.high/60,temp:V.dT!=null});LS.set('jm_trips',L.slice(0,30));S.trip=null;renderProfile()}
+addEventListener('pagehide',()=>{if(S.on&&S.trip){saveTrip()}});
+
+/* ---------- Rundinstrumente ---------- */
+const TICKS=(()=>{let t='';for(let i=0;i<=10;i++){const a=(135+i*27)*Math.PI/180,r=i%5?88:83;t+=`M${(100+94*Math.cos(a)).toFixed(1)} ${(100+94*Math.sin(a)).toFixed(1)}L${(100+r*Math.cos(a)).toFixed(1)} ${(100+r*Math.sin(a)).toFixed(1)}`}return t})();
+const hi=(w,k)=>({lv:v=>v>=k?'k':v>=w?'w':'',z:[[w,k,'w'],[k,null,'k']]});
+const src=()=>V.tqSrc==='geschätzt'?'geschätzt':'gemessen';
+const GA={
+ gCock:[
+  {k:'spd',l:'Geschwindigkeit',u:'km/h',min:0,max:160,d:0},
+  {k:'rpm',l:'Drehzahl',u:'U/min',min:0,max:5000,d:0,...hi(4000,4500)},
+  {k:'ps',l:'Leistung',u:'PS',min:0,max:()=>Math.ceil(CFG.ps/50)*50,d:0,s:()=>src()+' · max '+fmt(S.trip?.maxPs,0)},
+  {k:'nm',l:'Drehmoment',u:'Nm',min:0,max:()=>Math.ceil(CFG.nm/100)*100,d:0,s:()=>src()+' · max '+fmt(S.trip?.maxNm,0)},
+  {k:'ect',l:'Kühlmittel',u:'°C',min:40,max:130,d:0,z:[[105,112,'w'],[112,null,'k']],lv:v=>v>=112?'k':v>=105?'w':v<60?'i':'',s:()=>V.ect<60?'noch kalt':''},
+  {k:'boost',l:'Ladedruck',u:'bar',min:0,max:2.5,d:2,s:()=>V.boostS!=null?'Soll '+fmt(V.boostS,2)+' bar':''}],
+ gTemp:[
+  {k:'ect',l:'Kühlmittel',u:'°C',min:40,max:130,d:0,z:[[105,112,'w'],[112,null,'k']],lv:v=>v>=112?'k':v>=105?'w':v<60?'i':''},
+  {k:'oil',l:'Motoröl',u:'°C',min:20,max:140,d:0,z:[[118,128,'w'],[128,null,'k']],lv:v=>v>128?'k':v>118?'w':v<80?'i':'',s:()=>oilState()?.tag||''},
+  {k:'iat',l:'Ansaugluft',u:'°C',min:-20,max:80,d:0,...hi(60,75)},
+  {k:'amb',l:'Außen',u:'°C',min:-20,max:45,d:0},
+  {k:'egt1',l:'Abgas 1',u:'°C',min:0,max:900,d:0,...hi(700,780)},
+  {k:'egt2',l:'Abgas 2',u:'°C',min:0,max:900,d:0}],
+ gDpf:[
+  {k:'rgTrig',l:'Regenerationsbedarf',u:'%',min:0,max:100,d:0,z:[[85,null,'w']],lv:v=>v>=85?'w':''},
+  {k:'dp',l:'Differenzdruck',u:'mbar',min:0,max:300,d:0,z:[[220,null,'w']],lv:v=>v>220?'w':'',s:()=>V.maf!=null?'bei '+fmt(V.maf,0)+' g/s Luft':''},
+  {k:'dIn',l:'DPF Eintritt',u:'°C',min:0,max:900,d:0,...hi(650,750)},
+  {k:'dOut',l:'DPF Austritt',u:'°C',min:0,max:900,d:0},
+  {k:'adb',l:'AdBlue',u:'%',min:0,max:100,d:0,z:[[0,8,'k'],[8,15,'w']],lv:v=>v<8?'k':v<15?'w':''},
+  {k:'egr',l:'AGR-Ventil Soll',u:'%',min:0,max:100,d:0}],
+ gMot:[
+  {k:'load',l:'Motorlast',u:'%',min:0,max:100,d:0},
+  {k:'ped',l:'Fahrpedal',u:'%',min:0,max:100,d:0},
+  {k:'tqDem',l:'Drehmoment Wunsch',u:'%',min:0,max:100,d:0},
+  {k:'rail',l:'Raildruck',u:'bar',min:0,max:2000,d:0},
+  {k:'maf',l:'Luftmasse',u:'g/s',min:0,max:200,d:0},
+  {k:'lh',l:'Verbrauch',u:'l/h',min:0,max:25,d:1,s:()=>V.lhEst?'geschätzt':'gemessen'}],
+ gVeh:[
+  {k:'volt',l:'Bordspannung',u:'V',min:10,max:16,d:1,z:[[10,11.8,'k'],[11.8,12.2,'w'],[15,15.5,'w'],[15.5,null,'k']],lv:v=>v<11.8||v>15.5?'k':v<12.2||v>15?'w':'',s:()=>V.rpm>400?'Ladespannung':'Batterie'},
+  {k:'fuel',l:'Tank',u:'%',min:0,max:100,d:0,z:[[0,12,'w']],lv:v=>v<12?'w':''},
+  {k:'baro',l:'Luftdruck',u:'hPa',min:700,max:1050,d:0,x:v=>v*10,s:()=>V.baro!=null?'≈ '+fmt(Math.max(0,(1013-V.baro*10)*8.3),0)+' m ü. NN':''},
+  {k:'amb',l:'Außentemperatur',u:'°C',min:-20,max:45,d:0}]
+};
+const gMax=t=>typeof t.max==='function'?t.max():t.max;
+function rgHtml(id,t){const mn=t.min,mx=gMax(t),f=v=>(v-mn)/(mx-mn);
+ const z=(t.z||[]).map(([a,b,c])=>{const s=f(a),e=f(b==null?mx:b);return`<circle class="rz ${c}" cx="100" cy="100" r="80" pathLength="100" stroke-dasharray="${((e-s)*75).toFixed(2)} 100" transform="rotate(${(135+s*270).toFixed(1)} 100 100)"/>`}).join('');
+ return`<div class="rgc" id="g-${id}-${t.k}"><div class="rgl">${t.l}</div><svg viewBox="0 0 200 186" role="img" aria-label="${t.l}">
+ <circle class="rt" cx="100" cy="100" r="80" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 100 100)"/>${z}
+ <circle class="rv" cx="100" cy="100" r="80" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 100 100)"/>
+ <path class="rk" d="${TICKS}"/>
+ <text class="gt" x="38" y="182" text-anchor="middle">${fmt(mn,0)}</text><text class="gt" x="162" y="182" text-anchor="middle">${fmt(mx,mx<10?1:0)}</text>
+ <line class="rn" x1="100" y1="100" x2="100" y2="40" style="transform:rotate(-135deg)"/><circle class="rh" cx="100" cy="100" r="8"/>
+ <text class="gv" x="100" y="152" text-anchor="middle">–</text><text class="gu" x="100" y="173" text-anchor="middle">${t.u}</text></svg>
+ <div class="gs"></div></div>`}
+function buildGauges(){for(const id in GA)$('#'+id).innerHTML=GA[id].filter(t=>!S.on||has(t.k)).map(t=>rgHtml(id,t)).join('')}
+function renderGauges(){
+ for(const id in GA)for(const t of GA[id]){const el=document.getElementById(`g-${id}-${t.k}`);if(!el)continue;
+  let v=V[t.k];if(v!=null&&t.x)v=t.x(v);
+  const p=v==null?0:Math.max(0,Math.min(1,(v-t.min)/(gMax(t)-t.min)));
+  const rv=el.querySelector('.rv');rv.setAttribute('stroke-dasharray',(p*75).toFixed(2)+' 100');rv.setAttribute('class','rv '+(v!=null&&t.lv?t.lv(v):''));
+  el.querySelector('.rn').style.transform=`rotate(${(-135+p*270).toFixed(1)}deg)`;
+  el.querySelector('.gv').textContent=v==null?'–':fmt(v,t.d);
+  el.querySelector('.gs').textContent=t.s?t.s():''}}
+
+/* ---------- Kacheln ---------- */
+const lvT=(w,k)=>v=>v>=k?'k':v>=w?'w':'';
+const TILES={
+ tDpf:[
+  {k:'dp',l:'Differenzdruck',u:'mbar',d:0,max:300,s:()=>V.maf!=null?'bei '+fmt(V.maf,0)+' g/s Luft':''},
+  {k:'dIn',l:'DPF Eintritt',u:'°C',d:0,max:700,lv:lvT(650,750)},
+  {k:'dOut',l:'DPF Austritt',u:'°C',d:0,max:700},
+  {k:'egt1',l:'Abgastemperatur 1',u:'°C',d:0,max:800,lv:lvT(700,780)},
+  {k:'egt2',l:'Abgastemperatur 2',u:'°C',d:0,max:800},
+  {k:'soot',l:'Rußbeladung',u:'',d:1,cus:1},
+  {k:'rgTrig',l:'Regenerationsbedarf',u:'%',d:0,max:100,lv:lvT(85,101)},
+  {k:'rgKm',l:'Ø km zwischen Regen.',u:'km',d:0,lv:v=>v&&v<250?'w':''},
+  {k:'rgMin',l:'Ø Zeit zwischen Regen.',u:'min',d:0},
+  {k:'adb',l:'AdBlue',u:'%',d:0,max:100,lv:v=>v<8?'k':v<15?'w':''},
+  {k:'egr',l:'AGR-Ventil Soll',u:'%',d:0,max:100}],
+ tMot:[
+  {k:'nm',l:'Drehmoment',u:'Nm',d:0,max:()=>CFG.nm,s:()=>V.tqSrc||''},
+  {k:'ps',l:'Leistung',u:'PS',d:0,max:()=>CFG.ps,s:()=>V.kw!=null?fmt(V.kw,0)+' kW':''},
+  {k:'tqDem',l:'Drehmoment Wunsch',u:'%',d:0,max:100},
+  {k:'load',l:'Motorlast',u:'%',d:0,max:100},
+  {k:'ped',l:'Fahrpedal',u:'%',d:0,max:100},
+  {k:'boost',l:'Ladedruck Ist',u:'bar',d:2,max:2,s:()=>V.boostS!=null?'Soll '+fmt(V.boostS,2)+' bar':''},
+  {k:'rail',l:'Raildruck',u:'bar',d:0,max:2000},
+  {k:'maf',l:'Luftmasse',u:'g/s',d:0,max:200},
+  {k:'iat',l:'Ansaugluft',u:'°C',d:0,max:80,lv:lvT(60,75)},
+  {k:'ect',l:'Kühlmittel',u:'°C',d:0,max:120,lv:lvT(105,112)},
+  {k:'lh',l:'Verbrauch',u:'l/h',d:1,max:25,s:()=>V.lhEst?'geschätzt':'gemessen'},
+  {k:'egrE',l:'AGR Abweichung',u:'%',d:0}],
+ tVeh:[
+  {k:'volt',l:'Bordspannung',u:'V',d:1,max:16,min:10,lv:v=>v<11.8||v>15.5?'k':v<12.2||v>15.0?'w':''},
+  {k:'amb',l:'Außentemperatur',u:'°C',d:0},
+  {k:'baro',l:'Luftdruck',u:'hPa',d:0,x:v=>v*10,s:()=>V.baro!=null?'≈ '+fmt(Math.max(0,(1013-V.baro*10)*8.3),0)+' m ü. NN':''},
+  {k:'fuel',l:'Tank',u:'%',d:0,max:100,lv:v=>v<12?'w':''},
+  {k:'odo',l:'Kilometerstand',u:'km',d:0},
+  {k:'run',l:'Motor läuft seit',u:'min',d:0},
+  {k:'dclr',l:'km seit Fehler löschen',u:'km',d:0},
+  {k:'dmil',l:'km mit MKL an',u:'km',d:0,lv:v=>v>0?'w':''}]
+};
+const fmt=(v,d)=>v==null||isNaN(v)?'–':Number(v).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const SRC={spd:0x0D,rpm:0x0C,oil:0x5C,dp:0x7A,dIn:0x7C,dOut:0x7C,egt1:0x78,egt2:0x78,rgTrig:0x8B,rgKm:0x8B,rgMin:0x8B,adb:0x85,egr:0x2C,tqDem:0x61,load:0x04,ped:[0x49,0x5A],rail:0x23,maf:0x10,iat:0x0F,ect:0x05,egrE:0x2D,amb:0x46,baro:0x33,fuel:0x2F,odo:0xA6,run:0x1F,dclr:0x31,dmil:0x21,boost:[0x70,0x0B],nm:[0x62,0x04],ps:[0x62,0x04],lh:[0x5E,0x04],volt:-1};
+const has=k=>{const s=SRC[k];if(s===-1)return true;if(s==null)return false;return[].concat(s).some(p=>S.sup.has(p))};
+function buildTiles(){
+ for(const id in TILES){$('#'+id).innerHTML=TILES[id].filter(t=>t.cus?CUS.some(c=>c.map==='soot'):has(t.k)).map(t=>`<div class="tile" id="t-${t.k}"><div class="l">${t.l}</div><div class="v num">–<small>${t.u}</small></div>${t.max!=null?'<div class="bar"><i></i></div>':''}${t.s?'<div class="s"></div>':''}</div>`).join('')}
+ const cu=CUS.filter(c=>!c.map);$('#cCus').hidden=!cu.length;
+ $('#tCus').innerHTML=CUS.map((c,i)=>c.map?'':`<div class="tile" id="t-c${i}"><div class="l">${esc(c.name)}</div><div class="v num">–<small>${esc(c.u||'')}</small></div></div>`).join('');
+ buildGauges()}
+function renderTiles(){
+ for(const id in TILES)for(const t of TILES[id]){const el=document.getElementById('t-'+t.k);if(!el)continue;let v=V[t.k];if(v==null)continue;if(t.x)v=t.x(v);
+  el.querySelector('.v').innerHTML=fmt(v,t.d)+'<small>'+t.u+'</small>';el.className='tile '+(t.lv?t.lv(v):'');
+  const i=el.querySelector('.bar i');if(i){const mx=typeof t.max==='function'?t.max():t.max,mn=t.min||0;i.style.width=Math.min(100,Math.max(0,(v-mn)/(mx-mn)*100))+'%'}
+  const s=el.querySelector('.s');if(s&&t.s)s.textContent=t.s()}
+ CUS.forEach((c,i)=>{const el=document.getElementById('t-c'+i);if(el&&V['c'+i]!=null)el.querySelector('.v').innerHTML=fmt(V['c'+i],2)+'<small>'+esc(c.u||'')+'</small>'})}
+
+/* ---------- Anzeige ---------- */
+function chip(l,v,u,d,lv,s){return`<div class="chip ${v==null?'na':lv||'ok'}"><div class="l">${l}</div><div class="v num">${fmt(v,d)}<small>${u}</small></div><div class="s">${s||'&nbsp;'}</div></div>`}
+function oilState(){const o=V.oil;if(o==null)return null;
+ if(o<60)return{lv:'i',t:'Öl noch kalt',x:'Schonend fahren: unter 2.500 U/min und keine Volllast.',tag:'kalt'};
+ if(o<80)return{lv:'i',t:'Öl wird warm',x:'Fast geschafft. Volle Leistung erst ab etwa 80 °C.',tag:'warm werdend'};
+ if(o<=118)return{lv:'ok',t:'Betriebswarm',x:'Der Motor darf jetzt voll belastet werden.',tag:'ok'};
+ if(o<=128)return{lv:'w',t:'Öl sehr warm',x:'Normal bei langer Steigung mit Last. Einen Gang runter, weniger Gas.',tag:'heiß'};
+ return{lv:'k',t:'Öl zu heiß',x:'Last rausnehmen, Drehzahl senken, wenn möglich anhalten und im Leerlauf abkühlen lassen.',tag:'zu heiß'}}
+function render(){
+ const tp=S.trip;
+ renderGauges();
+ const os=oilState();
+ const ectLv=V.ect==null?'':V.ect>=112?'k':V.ect>=105?'w':V.ect<60?'i':'ok';
+ const vLv=V.volt==null?'':V.volt<11.8||V.volt>15.5?'k':V.volt<12.2||V.volt>15?'w':'ok';
+ const dLv=V.rgNow?'i':V.rgTrig>=85?'w':'ok';
+ const dS=V.rgNow?('seit '+fmt((Date.now()-S.rgStart)/60000,0)+' min'+(V.dT!=null?' · '+fmt(V.dT,0)+' °C':'')):V.dT!=null?'Abgas '+fmt(V.dT,0)+' °C':V.rgTrig!=null?'Bedarf '+fmt(V.rgTrig,0)+' %':'';
+ $('#strip').innerHTML=
+  chip('Kühlmittel',V.ect,'°C',0,ectLv,V.ect!=null&&V.ect<60?'kalt':'')+
+  (V.oil!=null?chip('Motoröl',V.oil,'°C',0,os.lv,os.tag):chip('Ladedruck',V.boost,'bar',2,'',V.boostS!=null?'Soll '+fmt(V.boostS,2):''))+
+  `<div class="chip ${V.dT==null&&V.rgNow==null?'na':dLv}"><div class="l">Partikelfilter</div><div class="v" style="font-size:17px;padding:3px 0 2px">${V.rgNow?'regeneriert':V.rgNow===false||V.rgTrig!=null?'bereit':'–'}</div><div class="s">${dS||'&nbsp;'}</div></div>`+
+  chip('Bordspannung',V.volt,'V',1,vLv,V.rpm>400?'Ladespannung':'Batterie')+
+  chip('Verbrauch',V.l100??V.lh,V.l100!=null?'l/100':'l/h',1,'',V.lhEst?'geschätzt':'')+
+  (V.oil!=null?chip('Ladedruck',V.boost,'bar',2,'',V.boostS!=null?'Soll '+fmt(V.boostS,2):''):chip('Ansaugluft',V.iat,'°C',0,V.iat>60?'w':'',''));
+ if(tp){const m=tp.run/60;$('#kDist').innerHTML=fmt(tp.dist,1)+'<small>km</small>';$('#kTime').innerHTML=fmt(m,0)+'<small>min</small>';
+  $('#kAvg').innerHTML=tp.dist>0.5?fmt(tp.fuel/tp.dist*100,1)+'<small>l/100</small>':'–';
+  $('#kPeak').innerHTML=fmt(tp.maxPs,0)+'<small>PS</small>';$('#tripTag').textContent=tp.fuelEst?'Verbrauch geschätzt':'gemessen'}
+ /* DPF */
+ const st=$('#dState');let ti,tx,ring=0,col='var(--ok)',rt='–';
+ if(V.rgNow){ti='Regeneration läuft';const m=(Date.now()-S.rgStart)/60000;tx=`Seit ${fmt(m,0)} min${V.dT!=null?', Abgas '+fmt(V.dT,0)+' °C':''}. Möglichst weiterfahren und nicht abstellen. Erkannt über ${V.rgSrc}.`;ring=Math.min(100,m/20*100);col='var(--acc)';rt=fmt(m,0)+' min'}
+ else if(V.rgTrig!=null){ring=V.rgTrig;rt=fmt(V.rgTrig,0)+' %';col=V.rgTrig>=85?'var(--warn)':'var(--ok)';ti=V.rgTrig>=85?'Regeneration steht bald an':'Filter in Ordnung';tx=V.rgTrig>=85?'Plane die nächste Fahrt möglichst 20 Minuten auf Landstraße oder Autobahn.':'Keine Regeneration aktiv. Der Wert zeigt, wie nah die nächste Regeneration ist.'}
+ else if(V.soot!=null){ring=Math.min(100,V.soot/30*100);rt=fmt(V.soot,1);ti='Rußbeladung';tx='Aus deinem eigenen Wert. Ab etwa 25–30 g regeneriert der Motor bei passender Fahrt.'}
+ else if(V.dT!=null){ti='Keine Regeneration';tx=`Abgas ${fmt(V.dT,0)} °C. Eine Regeneration erkennt die App am Temperaturanstieg auf über 470 °C.`;ring=Math.min(100,V.dT/600*100);rt=fmt(V.dT,0)+'°';col=V.dT>470?'var(--acc)':'var(--info)'}
+ else if(S.on){ti='Kein DPF-Wert über Standard-OBD';tx='Dein Motorsteuergerät meldet weder Abgastemperatur noch Regenerationsstatus. Abhilfe: Rußbeladung als eigenen Wert unter „Mehr“ eintragen.'}
+ if(ti){$('#dTitle').textContent=ti;$('#dText').textContent=tx;$('#dRing').setAttribute('stroke-dasharray',ring.toFixed(0)+' 100');$('#dRing').setAttribute('stroke',col);$('#dRingT').textContent=rt;st.className='state'+(V.rgNow?' run':'')}
+ /* Öl */
+ if(os){$('#oilV').innerHTML=fmt(V.oil,0)+'<small>°C</small>';$('#oilT').textContent=os.t;$('#oilX').textContent=os.x;$('#oilTag').textContent=os.tag;$('#oilTag').className='tag '+(os.lv==='ok'?'ok':os.lv);
+  $('#oilN').style.left=Math.min(100,Math.max(0,V.oil/1.4))+'%'}
+ else if(S.on&&!S.sup.has(0x5C)){$('#oilT').textContent='Öltemperatur nicht verfügbar';$('#oilX').textContent=`Dein Motorsteuergerät liefert sie nicht über Standard-OBD. Faustregel: Das Öl ist etwa 10–15 Minuten nach dem Kühlmittel (jetzt ${fmt(V.ect,0)} °C) warm. Bis dahin unter 2.500 U/min bleiben.`;$('#oilTag').textContent='nicht verfügbar'}
+ if(V.oilp!=null){$('#opTag').textContent='eigener Wert';$('#opTag').className='tag ok';$('#opBox').innerHTML=`<div class="oilv num">${fmt(V.oilp,1)}<small>bar</small></div>`}
+ renderTiles()}
+
+/* ---------- Warnungen und Hinweise ---------- */
+function rules(){
+ const now=Date.now(),run=V.rpm>400;
+ const R=[
+  ['mil',V.mil,0,'k','Motorkontrollleuchte an',`${V.ndtc||'Mindestens ein'} Fehler gespeichert. Im Reiter „Fehler“ auslesen.`],
+  ['ectk',V.ect>=112,3,'k','Motor überhitzt','Sicher anhalten, Motor im Leerlauf kurz abkühlen lassen, dann aus. Kühlmittelstand erst bei kaltem Motor prüfen.'],
+  ['ectw',V.ect>=105&&V.ect<112,10,'w','Kühlmittel sehr warm','Last rausnehmen, am Berg einen Gang runter. Läuft der Lüfter?'],
+  ['oilk',V.oil>128,5,'k','Öltemperatur zu hoch','Gas weg, Drehzahl senken, wenn möglich anhalten und im Leerlauf abkühlen lassen.'],
+  ['oilc',run&&V.oil!=null&&V.oil<60&&(V.rpm>2800||V.load>80),2,'w','Öl noch kalt',`Erst ${fmt(V.oil,0)} °C. Bis etwa 80 °C unter 2.500 U/min und ohne Volllast fahren.`],
+  ['ectc',run&&V.oil==null&&V.ect!=null&&V.ect<50&&V.rpm>3000,2,'i','Motor noch kalt','Kühlmittel unter 50 °C, das Öl ist noch kälter. Schaltdrehzahl niedrig halten.'],
+  ['rgs',V.rgNow&&run&&V.spd===0,15,'w','Regeneration läuft im Stand','Wenn möglich weiterfahren statt im Stand laufen lassen. Abstellen bricht die Regeneration ab.'],
+  ['rgi',V.rgNow&&V.spd>0,0,'i','Partikelfilter regeneriert','Gleichmäßig weiterfahren, am besten noch 10–15 Minuten. Höherer Verbrauch und Leerlaufdrehzahl sind dabei normal.'],
+  ['rgt',!V.rgNow&&V.rgTrig>=90,20,'i','Regeneration steht an','Die nächste längere Fahrt einplanen: 20 Minuten Landstraße oder Autobahn über 2.000 U/min.'],
+  ['dpw',run&&V.maf>70&&V.dp>220,10,'w','Hoher Druck vor dem Filter','Bei viel Luftdurchsatz staut sich der Abgasstrom stark. Das kann auf einen vollen Filter oder einen defekten Drucksensor-Schlauch deuten.'],
+  ['egt',V.egt1>780,5,'w','Abgastemperatur sehr hoch','Last kurz reduzieren, besonders bei langen Steigungen mit voller Beladung.'],
+  ['ctc',S.trip&&!run&&S.trip.run>60&&S.trip.run<600&&V.dT==null&&!V.rgNow,0,'i','Kurze Fahrt','Weniger als 10 Minuten. Viele solche Fahrten am Stück verrußen den Filter.'],
+  ['bst',run&&V.load>85&&V.rpm>2000&&V.boost!=null&&(V.boostS!=null?V.boostS-V.boost>0.35:V.boost<0.4),6,'w','Ladedruck bleibt unter Soll','Ladeluftschläuche auf Risse oder Ölfilm prüfen. Bleibt es so, droht Notlauf (P0299).'],
+  ['vlr',run&&V.volt<12.4,60,'w','Ladespannung niedrig','Dauerhaft unter 12,4 V lädt die Lichtmaschine nicht richtig. Riemen und Lichtmaschine prüfen lassen.'],
+  ['vhr',run&&V.volt>15.2,10,'w','Ladespannung zu hoch','Laderegler prüfen lassen, sonst leiden Batterie und Elektronik.'],
+  ['vlo',!run&&V.volt<12.2&&V.volt>=11.8,5,'w','Starterbatterie schwach','Unter 12,2 V ist die Batterie etwa halb leer. Laden, besonders vor kalten Nächten.'],
+  ['vlk',!run&&V.volt<11.8,5,'k','Starterbatterie fast leer','Der Motor springt eventuell nicht mehr an. Jetzt laden oder Motor starten.'],
+  ['adb',V.adb<10,10,'w','AdBlue fast leer','Nachfüllen. Bei leerem Tank verhindert die Startsperre den nächsten Motorstart.'],
+  ['iat',V.iat>65,30,'w','Ansaugluft sehr heiß','Ladeluftkühler verschmutzt oder Schlauch undicht? Bei Hitze am Berg kann das kurz vorkommen.'],
+  ['idl',run&&V.spd===0&&!V.rgNow&&S.idle>600,0,'i','Langer Leerlauf','Über zehn Minuten Standgas verrußt den Filter. Zum Heizen besser die Standheizung nutzen.'],
+  ['ful',V.fuel<12,10,'w','Tank fast leer','Bald tanken. Leerfahren zieht beim Diesel Luft ins System.']
+ ];
+ S.idle=run&&V.spd===0?(S.idle||0)+(S.dtl||0.3):0;S.dtl=S.demo?0.4:0.3;
+ for(const[id,c,hold,lv,ti,tx]of R){
+  if(c){S.hold[id]=S.hold[id]||now;if(!S.act[id]&&now-S.hold[id]>=hold*1000){S.act[id]={lv,ti,tx};S.hist.unshift({t:new Date(),lv,ti});if(lv==='k')beep();renderHist()}
+   else if(S.act[id])S.act[id].tx=tx}
+  else{delete S.hold[id];delete S.act[id]}}
+ const a=Object.values(S.act).sort((x,y)=>'kwi'.indexOf(x.lv)-'kwi'.indexOf(y.lv));
+ $('#alerts').innerHTML=a.length?a.map(x=>`<div class="al ${x.lv}"><b>${esc(x.ti)}</b><span>${esc(x.tx)}</span></div>`).join(''):(S.on?'<div class="al okk"><b>Alles im grünen Bereich</b><span>Keine Auffälligkeiten in den Live-Werten.</span></div>':'');
+ $('#dtcDot').hidden=!V.mil}
+function beep(){if(!$('#oSnd').checked||!audio)return;try{audio.resume();for(let i=0;i<3;i++){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g).connect(audio.destination);o.start(audio.currentTime+i*.25);o.stop(audio.currentTime+i*.25+.15)}}catch(e){}}
+function renderHist(){$('#hist').innerHTML=S.hist.slice(0,50).map(h=>`<div>${h.t.toLocaleTimeString('de-DE')} · ${h.lv==='k'?'Kritisch':h.lv==='w'?'Warnung':'Hinweis'}: ${esc(h.ti)}</div>`).join('')}
+async function keepAwake(){if($('#oWake').checked&&'wakeLock'in navigator){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.on&&!wake)keepAwake()});
+
+/* ---------- Fahrprofil und Regenerationen ---------- */
+const dt2=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function renderProfile(){
+ const L=LS.get('jm_trips',[]),last=L.slice(0,5);
+ $('#tripsT').innerHTML=L.length?L.slice(0,8).map(t=>`<tr><td>${dt2(t.t)}</td><td>${fmt(t.min,0)} min</td><td>${fmt(t.km,1)} km</td><td>${t.temp?fmt(t.hot,0)+' min':fmt(t.high,0)+' min*'}</td></tr>`).join(''):'<tr><td colspan="4" class="note">Noch keine Fahrten gespeichert.</td></tr>';
+ const bad=t=>t.min<15||(t.temp?t.hot<5:t.high<5);
+ $('#amp').innerHTML=Array.from({length:5},(_,i)=>{const t=last[i];return`<i class="${t?bad(t)?'w':'ok':''}"></i>`}).join('');
+ if(last.length<3){$('#profTag').textContent='zu wenig Daten';$('#profTag').className='tag';return}
+ const n=last.filter(bad).length;const tg=$('#profTag'),tx=$('#profTxt');
+ if(n>=4){tg.textContent='ungünstig';tg.className='tag k';tx.textContent=`${n} der letzten 5 Fahrten waren zu kurz oder zu kühl für eine Regeneration. Plane bald 30 Minuten Landstraße oder Autobahn ein.`}
+ else if(n>=2){tg.textContent='gemischt';tg.className='tag w';tx.textContent=`${n} der letzten 5 Fahrten waren kurz. Eine längere Fahrt zwischendurch hält den Filter frei.`}
+ else{tg.textContent='gut';tg.className='tag ok';tx.textContent='Genug längere Fahrten, der Filter kann regelmäßig regenerieren.'}
+ if(!last.some(t=>t.temp))tx.textContent+=' (* ohne Abgastemperatur: Minuten über 2.000 U/min und 60 km/h)'}
+function renderRegen(){const L=LS.get('jm_regen',[]);if(!L.length)return;
+ $('#regT').innerHTML=L.slice(0,8).map(r=>`<tr><td>${dt2(r.t)}</td><td>${fmt(r.min,0)} min</td><td>${r.max?fmt(r.max,0)+' °C':'–'}</td></tr>`).join('')}
+
+/* ---------- Fehlerspeicher ---------- */
+async function readDtc(){S.busy++;const box=$('#dtcs');box.innerHTML='<p class="note">Lese Fehlerspeicher…</p>';
+ try{const all=[];
+  for(const[m,lab]of[['03','gespeichert'],['07','anstehend'],['0A','permanent']]){for(const d of await dtcs(m))all.push({...d,s:lab})}
+  if(!all.length){box.innerHTML='<p>Keine Fehler gespeichert.</p><p class="note">Geprüft: gespeicherte, anstehende und permanente Codes über OBD.</p>';return}
+  box.innerHTML=all.map(d=>{const x=DB[d.c];const lv=x?x[0]:'w';
+   return`<div class="dtc"><span class="code">${d.c}</span><span class="tag ${lv}">${lv==='k'?'dringend':lv==='w'?'prüfen':'Info'}</span> <span class="tag">${esc(d.s)}</span> <span class="tag">${esc(ecuName(d.h))}</span>
+   <p>${esc(x?x[1]:area(d.c))}</p>${x&&x[2]?`<p class="h">${esc(x[2])}</p>`:''}
+   <a href="https://www.google.com/search?q=${encodeURIComponent(d.c+' Citroen Jumper 2.2 BlueHDi')}" target="_blank" rel="noopener">Im Netz nachsehen</a></div>`}).join('');
+ }catch(e){box.innerHTML='<p class="err">Auslesen fehlgeschlagen.</p>'}finally{S.busy--}}
+async function clearDtc(){$('#dlg').hidden=true;S.busy++;try{const r=await elm.send('04',8000);$('#dtcs').innerHTML=/44/.test(r)?'<p>Fehlerspeicher gelöscht. Nach einigen Fahrten zeigt sich, ob ein Fehler wiederkommt.</p>':'<p class="err">Das Steuergerät hat das Löschen abgelehnt. Motor aus, Zündung an?</p>';V.mil=false}finally{S.busy--}}
+
+/* ---------- Software ---------- */
+async function readSw(){S.busy++;const box=$('#sw');box.innerHTML='<dt>Status</dt><dd>Lese…</dd>';
+ try{const row=(k,v)=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;let h='';
+  const vin=await info('02'),cal=await info('04'),nm=await info('0A');
+  for(const e in vin)h+=row('FIN ('+ecuName(e)+')',ascii(vin[e]));
+  for(const e in nm)h+=row('Steuergerät',ecuName(e)+': '+ascii(nm[e]));
+  for(const e in cal){const b=cal[e],ids=[];for(let i=0;i<b.length;i+=16)ids.push(ascii(b.slice(i,i+16)));h+=row('Software '+ecuName(e),ids.filter(Boolean).join(', '))}
+  if(V.odo!=null)h+=row('Kilometerstand',fmt(V.odo,0)+' km');
+  h+=row('Adapter',S.elmv)+row('Protokoll',S.proto)+row('Abfrage',S.multi?'mehrere Werte je Anfrage (schnell)':'einzeln');
+  box.innerHTML=h;
+ }catch(e){box.innerHTML='<dt>Status</dt><dd>Auslesen fehlgeschlagen</dd>'}finally{S.busy--}}
+function renderAvail(){const ps=[...S.sup].filter(p=>p%32&&P[p]).sort((a,b)=>a-b);
+ const miss=Object.keys(P).map(Number).filter(p=>p%32&&p!==1&&!S.sup.has(p)&&p!==0x5A);
+ $('#avail').innerHTML=`<p style="margin:0 0 6px;color:var(--ink)">Geliefert (${ps.length}): ${ps.map(p=>esc(P[p][0])).join(', ')||'–'}</p><p style="margin:0">Nicht geliefert: ${miss.map(p=>esc(P[p][0])).join(', ')||'–'}</p>`}
+
+/* ---------- Eigene Werte ---------- */
+function renderCus(){$('#cList').innerHTML=CUS.map((c,i)=>`<div class="crow"><span><b>${esc(c.name)}</b> · ${esc(c.hdr)} ${esc(c.cmd)} → ${esc(c.f)} ${esc(c.u||'')}${c.map?' · '+(c.map==='soot'?'DPF':'Öldruck'):''}</span><button data-i="${i}">Entfernen</button></div>`).join('')}
+$('#cForm').onsubmit=e=>{e.preventDefault();const c={name:$('#cName').value.trim(),hdr:$('#cHdr').value.trim().toUpperCase(),cmd:$('#cCmd').value.trim().toUpperCase(),f:$('#cF').value.trim(),u:$('#cU').value.trim(),map:$('#cMap').value};
+ try{new Function('A','B','C','D','E','F','G','H','return ('+c.f+')')}catch(x){alert('Die Formel ist ungültig.');return}
+ CUS.push(c);LS.set('jm_cus',CUS);renderCus();buildTiles();e.target.reset();$('#cHdr').value='7E0';$('#cF').value='A'};
+$('#cList').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;CUS.splice(+i,1);LS.set('jm_cus',CUS);renderCus();buildTiles()};
+$('#cfPs').value=CFG.ps;$('#cfNm').value=CFG.nm;
+for(const[id,k]of[['#cfPs','ps'],['#cfNm','nm']])$(id).onchange=e=>{const v=+e.target.value;if(v>20){CFG[k]=v;LS.set('jm_cfg',CFG);buildTiles()}};
+
+/* ---------- Aufzeichnung & Terminal ---------- */
+const COLS=['rpm','spd','load','nm','ps','ect','oil','boost','rail','maf','lh','dp','dIn','egt1','volt'];
+function record(){if(!S.rec)return;S.rec.push([new Date().toLocaleTimeString('de-DE'),...COLS.map(k=>V[k]==null?'':(+V[k]).toFixed(2))]);$('#recN').textContent=S.rec.length+' Messpunkte';$('#bCsv').disabled=false}
+function csv(rows){const s=['Zeit;'+COLS.join(';'),...rows.map(r=>r.join(';').replace(/\./g,','))].join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+s],{type:'text/csv'}));a.download='jumper-log.csv';document.body.appendChild(a);a.click();a.remove()}
+const rawL=[];function raw(s){rawL.push(s);if(rawL.length>120)rawL.shift();if(!$('#v-more').hidden){const p=$('#raw');p.textContent=rawL.join('\n');p.scrollTop=p.scrollHeight}}
+
+/* ---------- Bedienung ---------- */
+if(navigator.serial&&/Android/i.test(navigator.userAgent))$('#bSer').hidden=false;
+if(!navigator.bluetooth){$('#bBle').disabled=true;$('#cErr').textContent='Dieser Browser kann kein Web-Bluetooth. Öffne die Seite in Chrome auf dem Android-Handy (über https). Die Demo läuft trotzdem.'}
+$('#bBle').onclick=()=>connect('ble');
+$('#bSer').onclick=()=>connect('ser');
+$('#bDemo').onclick=()=>connect('demo');
+$('#disc').onclick=disconnect;
+$('#bRead').onclick=readDtc;
+$('#bClear').onclick=()=>{$('#dlg').hidden=false;$('#dNo').focus()};
+$('#dNo').onclick=()=>{$('#dlg').hidden=true};
+$('#dYes').onclick=clearDtc;
+$('#bSw').onclick=readSw;
+$('#bRec').onclick=()=>{if(S.rec){S.saved=S.rec;S.rec=null;$('#bRec').textContent='Aufzeichnung fortsetzen'}else{S.rec=S.saved||[];$('#bRec').textContent='Aufzeichnung pausieren'}};
+$('#bCsv').onclick=()=>{const r=S.rec||S.saved;if(r)csv(r)};
+$('#tForm').onsubmit=async e=>{e.preventDefault();const c=$('#tIn').value.trim().toUpperCase();if(!c||!tr)return;$('#tIn').value='';S.busy++;try{await elm.send(c,6000)}finally{S.busy--}};
+for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x===b);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+b.dataset.v;if(b.dataset.v==='more')$('#raw').textContent=rawL.join('\n');scrollTo({top:0})};
+buildTiles();renderCus();renderProfile();renderRegen();
+window.__jm={S,get V(){return V}};
+}
+</script>
+<script>
+if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+</script>
+</body>
+</html>
