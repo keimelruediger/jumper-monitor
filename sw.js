@@ -1,9 +1,9 @@
 // Jumper Monitor – Service Worker: App startet auch ohne Netz (z. B. auf dem Stellplatz)
-const CACHE = 'jumper-monitor-v6';
+const CACHE = 'jumper-monitor-v7';
 const FILES = ['./', 'index.html', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png','fonts/geist-latin-400-normal.woff2','fonts/geist-latin-500-normal.woff2','fonts/geist-latin-700-normal.woff2','fonts/geist-mono-latin-500-normal.woff2','fonts/geist-mono-latin-700-normal.woff2'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
   // Seite selbst: erst Netz (damit Updates ankommen), sonst Kopie aus dem Speicher
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put('index.html', c)); return r; })
+      fetch(req.url, {cache: 'no-store'}).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put('index.html', c)); return r; })
         .catch(() => caches.match('index.html'))
     );
     return;
