@@ -1,5 +1,5 @@
 // Jumper Monitor – Service Worker: App startet auch ohne Netz (z. B. auf dem Stellplatz)
-const CACHE = 'jumper-monitor-v9';
+const CACHE = 'jumper-monitor-v10';
 const FILES = ['./', 'index.html', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png','fonts/geist-latin-400-normal.woff2','fonts/geist-latin-500-normal.woff2','fonts/geist-latin-700-normal.woff2','fonts/geist-mono-latin-500-normal.woff2','fonts/geist-mono-latin-700-normal.woff2'];
 
 self.addEventListener('install', e => {

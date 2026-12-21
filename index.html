@@ -219,6 +219,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     <li>Zündung an, am besten Motor laufen lassen. Bluetooth und Standort am Handy an.</li>
     <li>Im Auswahlfenster den Vgate wählen (meist „IOS-Vlink“ oder „Android-Vlink“).</li>
   </ul>
+  <p class="note" id="cAuto" aria-live="polite"></p>
   <div class="err" id="cErr"></div>
 </section>
 
@@ -366,7 +367,10 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     <div class="row">
       <label class="sw"><input type="checkbox" id="oSnd" checked> Warnton bei kritischen Meldungen</label>
       <label class="sw"><input type="checkbox" id="oWake" checked> Display wach halten</label>
+      <label class="sw"><input type="checkbox" id="oAuto" checked> Beim Öffnen automatisch verbinden</label>
     </div>
+    <p class="note">Die App merkt sich deinen Adapter nach dem ersten Verbinden und versucht es beim Öffnen von selbst, bis Adapter und Fahrzeug antworten. „Trennen“ stoppt das bis zum nächsten Öffnen.</p>
+    <p class="note" id="autoHint" hidden>Dein Chrome erlaubt das automatische Verbinden noch nicht. So schaltest du es frei: in Chrome <code>chrome://flags</code> öffnen, nach „Web Bluetooth new permissions backend“ suchen, auf „Enabled“ stellen und Chrome neu starten. Danach einmal von Hand verbinden.</p>
   </div>
   <div class="card"><h3>Meldungsverlauf</h3><div id="hist" class="note" style="margin:0">Noch keine Meldungen.</div></div>
   <div class="card">
@@ -379,7 +383,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 2.2 · 21.12.2026 · Wartung, Verbindungswächter</p>
+  <p class="note" style="text-align:center">App-Version 2.3 · 21.12.2026 · Wartung, Verbindungswächter, Autostart</p>
 </section>
 
 <div class="dlg" id="dlg" hidden><div>
@@ -606,24 +610,27 @@ const ecuName=h=>ECU[h]||('Steuergerät '+h);
 
 /* ---------- Verbindungen ---------- */
 const enc=new TextEncoder(),dec=new TextDecoder();
-async function bleOpen(){
+const withTO=(p,ms,m)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error(m)),ms))]);
+async function bleOpen(known){
  const SV=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
- const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SV});
- const g=await dev.gatt.connect();let rx,tx;
+ const dev=known||await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SV});
+ const g=await withTO(dev.gatt.connect(),12000,'Adapter antwortet nicht. Steckt er und ist die Zündung an?');let rx,tx;
  for(const s of await g.getPrimaryServices()){let r=null,t=null;
   for(const c of await s.getCharacteristics()){if(!r&&(c.properties.notify||c.properties.indicate))r=c;if(!t&&(c.properties.write||c.properties.writeWithoutResponse))t=c}
   if(r&&t){rx=r;tx=t;break}}
  if(!rx)throw new Error('Kein OBD-Datenkanal auf diesem Gerät gefunden. Ist es der OBD-Adapter?');
  await rx.startNotifications();
  rx.addEventListener('characteristicvaluechanged',ev=>elm.feed(dec.decode(ev.target.value)));
- dev.addEventListener('gattserverdisconnected',()=>lost('Bluetooth-Verbindung zum Adapter abgebrochen.'));
+ if(!dev.__jmL){dev.__jmL=1;dev.addEventListener('gattserverdisconnected',()=>lost('Bluetooth-Verbindung zum Adapter abgebrochen.'))}
+ LS.set('jm_dev',{kind:'ble',id:dev.id,name:dev.name||''});
  return{name:dev.name||'BLE-Adapter',write:s=>{const d=enc.encode(s);return tx.properties.writeWithoutResponse?tx.writeValueWithoutResponse(d):tx.writeValue(d)},close:()=>g.disconnect()}}
-async function serOpen(){
+async function serOpen(known){
  const SPP='00001101-0000-1000-8000-00805f9b34fb';
- const port=await navigator.serial.requestPort({filters:[{bluetoothServiceClassId:SPP}],allowedBluetoothServiceClassIds:[SPP]});
+ const port=known||await navigator.serial.requestPort({filters:[{bluetoothServiceClassId:SPP}],allowedBluetoothServiceClassIds:[SPP]});
  let ok=false;
  for(let i=0;i<3&&!ok;i++){try{await port.open({baudRate:38400});ok=true}catch(e){if(/already open/i.test(e.message)){ok=true;break}status('verbinde… Versuch '+(i+2),'busy');await sleep(1500)}}
  if(!ok)throw new Error('Der Adapter lässt sich nicht öffnen. Andere OBD-Apps beenden, Bluetooth aus- und einschalten und erneut versuchen.');
+ LS.set('jm_dev',{kind:'ser'});
  const w=port.writable.getWriter(),rd=port.readable.getReader();
  (async()=>{try{for(;;){const{value,done}=await rd.read();if(done)break;elm.feed(dec.decode(value))}}catch(e){}if(S.on)lost('Serielle Verbindung beendet.')})();
  return{name:'Bluetooth seriell',write:s=>w.write(enc.encode(s)),close:async()=>{try{await rd.cancel();w.releaseLock();await port.close()}catch(e){}}}}
@@ -668,12 +675,13 @@ function demoOpen(){demo.t0=Date.now()-25000;demo.codes=[[0x24,0x53]];demo.mil=t
 const S={on:false,busy:0,sup:new Set(),demo:false,multi:true,mfail:0,rec:null,hold:{},act:{},hist:[],elmv:'',proto:'',trip:null,rgOn:false,rgStart:0,rgMax:0,hotT:0,last:0};
 let V={},audio=null,wake=null;
 function status(t,c){const p=$('#st');p.textContent=t;p.className='pill '+(c||'')}
-async function connect(kind){
- $('#cErr').textContent='';
+async function connect(kind,known,auto){
+ if(S.on||S.conn)return;S.conn=true;
+ if(!auto)$('#cErr').textContent='';
  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
  try{
   status('verbinde…','busy');
-  tr=kind==='ble'?await bleOpen():kind==='ser'?await serOpen():demoOpen();
+  tr=kind==='ble'?await bleOpen(known):kind==='ser'?await serOpen(known):demoOpen();
   S.demo=kind==='demo';
   status('initialisiere…','busy');
   await elm.send('ATZ',5000);await sleep(400);
@@ -688,13 +696,17 @@ async function connect(kind){
   status(S.demo?'Demo':'verbunden · '+tr.name,'on');
   $('#conn').hidden=true;$('#disc').hidden=false;
   for(const id of['#bRead','#bClear','#bSw','#bRec'])$(id).disabled=false;
+  $('#cAuto').textContent='';
   keepAwake();buildTiles();renderAvail();loop();
  }catch(e){
   const m=e&&e.name==='NotFoundError'?'Kein Gerät ausgewählt.':e&&e.name==='SecurityError'?'Bluetooth ist hier gesperrt. Öffne die Seite direkt in Chrome über https.':(e&&e.message)||String(e);
-  $('#cErr').textContent=m;await stop();status('nicht verbunden')}}
+  await stop();
+  if(auto){$('#cAuto').textContent='Warte auf Adapter und Fahrzeug… ('+m.replace(/\.$/,'')+')';status('warte…','busy')}
+  else{$('#cErr').textContent=m;status('nicht verbunden')}}
+ finally{S.conn=false}}
 async function stop(){if(S.on)saveTrip();S.on=false;try{tr&&await tr.close()}catch(e){}tr=null;if(wake){try{wake.release()}catch(e){}wake=null}}
-function lost(m){if(!S.on)return;stop();status('getrennt');$('#conn').hidden=false;$('#disc').hidden=true;$('#cErr').textContent=m;S.act={};idleAlerts()}
-async function disconnect(){await stop();status('nicht verbunden');$('#conn').hidden=false;$('#disc').hidden=true;for(const id of['#bRead','#bClear','#bSw','#bRec'])$(id).disabled=true;S.act={};idleAlerts()}
+function lost(m){if(!S.on)return;stop();status('getrennt');$('#conn').hidden=false;$('#disc').hidden=true;$('#cErr').textContent=m;S.act={};idleAlerts();setTimeout(autoConnect,3000)}
+async function disconnect(){S.noAuto=true;S.auto=false;$('#cAuto').textContent='';await stop();status('nicht verbunden');$('#conn').hidden=false;$('#disc').hidden=true;for(const id of['#bRead','#bClear','#bSw','#bRec'])$(id).disabled=true;S.act={};idleAlerts()}
 
 /* ---------- Abfrageschleife ---------- */
 async function poll(list){
@@ -1083,12 +1095,32 @@ function csv(rows){const s=['Zeit;'+COLS.join(';'),...rows.map(r=>r.join(';').re
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+s],{type:'text/csv'}));a.download='jumper-log.csv';document.body.appendChild(a);a.click();a.remove()}
 const rawL=[];function raw(s){rawL.push(s);if(rawL.length>120)rawL.shift();if(!$('#v-more').hidden){const p=$('#raw');p.textContent=rawL.join('\n');p.scrollTop=p.scrollHeight}}
 
+
+/* ---------- Automatisch verbinden ---------- */
+const AUTO=()=>LS.get('jm_auto',true);
+async function knownSrc(){const d=LS.get('jm_dev',null);if(!d)return null;
+ if(d.kind==='ble'&&navigator.bluetooth&&navigator.bluetooth.getDevices){const ds=await navigator.bluetooth.getDevices();const x=ds.find(v=>v.id===d.id)||ds.find(v=>d.name&&v.name===d.name);return x?{kind:'ble',src:x}:null}
+ if(d.kind==='ser'&&navigator.serial){const ps=await navigator.serial.getPorts();return ps.length?{kind:'ser',src:ps[0]}:null}
+ return null}
+async function autoConnect(){
+ if(S.on||S.auto||S.noAuto||!AUTO()||document.visibilityState!=='visible')return;
+ const d=LS.get('jm_dev',null);if(!d)return;
+ S.auto=true;
+ try{
+  const k=await knownSrc();
+  if(!k){$('#cAuto').textContent=d.kind==='ble'&&!(navigator.bluetooth&&navigator.bluetooth.getDevices)?'Automatisch verbinden ist in diesem Chrome noch gesperrt. Unter „Mehr → Aufzeichnung und Optionen“ steht, wie du es einschaltest. Bis dahin einmal auf „Bluetooth LE verbinden“ tippen.':'Adapter nicht gefunden. Einmal auf „Bluetooth LE verbinden“ tippen, danach klappt es automatisch.';return}
+  $('#cAuto').textContent='Verbinde automatisch mit '+(k.src.name||'dem Adapter')+'…';
+  for(let i=0;S.auto&&!S.on&&!S.noAuto&&document.visibilityState==='visible';i++){
+   await connect(k.kind,k.src,true);
+   if(!S.on)await sleep(i<6?5000:15000)}
+ }catch(e){$('#cAuto').textContent=''}finally{S.auto=false}}
+
 /* ---------- Bedienung ---------- */
 if(navigator.serial&&/Android/i.test(navigator.userAgent))$('#bSer').hidden=false;
 if(!navigator.bluetooth){$('#bBle').disabled=true;$('#cErr').textContent='Dieser Browser kann kein Web-Bluetooth. Öffne die Seite in Chrome auf dem Android-Handy (über https). Die Demo läuft trotzdem.'}
-$('#bBle').onclick=()=>connect('ble');
-$('#bSer').onclick=()=>connect('ser');
-$('#bDemo').onclick=()=>connect('demo');
+$('#bBle').onclick=()=>{S.noAuto=false;S.auto=false;connect('ble')};
+$('#bSer').onclick=()=>{S.noAuto=false;S.auto=false;connect('ser')};
+$('#bDemo').onclick=()=>{S.noAuto=true;S.auto=false;connect('demo')};
 $('#disc').onclick=disconnect;
 $('#bRead').onclick=readDtc;
 $('#bClear').onclick=()=>{$('#dlg').hidden=false;$('#dNo').focus()};
@@ -1100,6 +1132,10 @@ $('#bCsv').onclick=()=>{const r=S.rec||S.saved;if(r)csv(r)};
 $('#tForm').onsubmit=async e=>{e.preventDefault();const c=$('#tIn').value.trim().toUpperCase();if(!c||!tr)return;$('#tIn').value='';S.busy++;try{await elm.send(c,6000)}finally{S.busy--}};
 for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x===b);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+b.dataset.v;if(b.dataset.v==='more')$('#raw').textContent=rawL.join('\n');scrollTo({top:0})};
 buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();
+$('#oAuto').checked=AUTO();$('#oAuto').onchange=e=>{LS.set('jm_auto',e.target.checked);if(e.target.checked){S.noAuto=false;autoConnect()}else{S.auto=false;$('#cAuto').textContent=''}};
+if(!(navigator.bluetooth&&navigator.bluetooth.getDevices))$('#autoHint').hidden=false;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoConnect()});
+setTimeout(autoConnect,300);
 window.__jm={S,get V(){return V}};
 }
 </script>

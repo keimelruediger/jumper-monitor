@@ -10,5 +10,11 @@ Verbindet sich per Web Bluetooth mit einem ELM327-Adapter (z. B. Vgate vLinker).
 
 Läuft nach dem ersten Öffnen auch ohne Internet. iPhone wird nicht unterstützt (kein Web Bluetooth).
 
+## Automatisch starten und verbinden
+Die App merkt sich den Adapter nach dem ersten Verbinden und verbindet sich beim Öffnen selbst
+(Chrome braucht dafür ggf. das Flag „Web Bluetooth new permissions backend“).
+Damit sie beim Motorstart von allein aufgeht: Automations-App wie MacroDroid,
+Auslöser „Bluetooth verbunden mit Autoradio“, Aktion „App starten: Jumper Monitor“.
+
 ## Aktualisieren
 Neue `index.html` hochladen und in `sw.js` die Cache-Version (`jumper-monitor-vN`) um eins erhöhen.
