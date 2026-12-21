@@ -379,7 +379,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 2.1 · 21.12.2026 · mit Wartung</p>
+  <p class="note" style="text-align:center">App-Version 2.2 · 21.12.2026 · Wartung, Verbindungswächter</p>
 </section>
 
 <div class="dlg" id="dlg" hidden><div>
@@ -683,7 +683,7 @@ async function connect(kind){
   S.sup=await supported();
   if(!S.sup.size)throw new Error('Das Fahrzeug antwortet nicht. Zündung an? Sitzt der Adapter fest in der OBD-Buchse?');
   S.proto=(await elm.send('ATDP')).split('\n').pop();
-  S.on=true;S.multi=true;S.mfail=0;V={};S.hold={};S.act={};S.rgOn=false;S.hotT=0;S.last=0;
+  S.on=true;S.lastOk=Date.now();S.multi=true;S.mfail=0;V={};S.hold={};S.act={};S.rgOn=false;S.hotT=0;S.last=0;
   S.trip={start:Date.now(),dist:0,fuel:0,fuelEst:false,maxPs:0,maxNm:0,hot:0,high:0,cold:null,run:0};
   status(S.demo?'Demo':'verbunden · '+tr.name,'on');
   $('#conn').hidden=true;$('#disc').hidden=false;
@@ -700,11 +700,11 @@ async function disconnect(){await stop();status('nicht verbunden');$('#conn').hi
 async function poll(list){
  const ps=list.filter(p=>S.sup.has(p));if(!ps.length)return;
  if(S.multi){
-  for(let i=0;i<ps.length;i+=6){const ch=ps.slice(i,i+6);const r=await q(ch,2500);const n=Object.keys(r).length;
+  for(let i=0;i<ps.length;i+=6){const ch=ps.slice(i,i+6);const r=await q(ch,2500);const n=Object.keys(r).length;if(n)S.lastOk=Date.now();
    for(const p in r)if(P[p])P[p][2](r[p]);
    if(ch.length>1&&n===0){if(++S.mfail>=2){S.multi=false;break}}else if(n)S.mfail=0}
   if(S.multi)return}
- for(const p of ps){if(!S.on||S.busy)return;const r=await q([p],2500);if(r[p])P[p][2](r[p])}}
+ for(const p of ps){if(!S.on||S.busy)return;const r=await q([p],2500);if(r[p]){S.lastOk=Date.now();P[p][2](r[p])}}}
 async function pollCustom(){
  if(!CUS.length||S.demo)return;
  for(const[i,c]of CUS.entries()){
@@ -918,6 +918,7 @@ function render(){
 function rules(){
  const now=Date.now(),run=V.rpm>400;
  const R=[
+  ['nores',S.on&&now-(S.lastOk||now)>8000,0,'w','Fahrzeug antwortet nicht',`Seit ${fmt((now-S.lastOk)/1000,0)} s keine Werte vom Steuergerät, die Anzeigen stehen. Zündung aus? Oder hat sich eine andere App wie Car Scanner den Adapter geholt? Andere App ganz schließen, Zündung an, dann „Trennen“ und neu verbinden.`],
   ['mil',V.mil,0,'k','Motorkontrollleuchte an',`${V.ndtc||'Mindestens ein'} Fehler gespeichert. Im Reiter „Fehler“ auslesen.`],
   ['ectk',V.ect>=112,3,'k','Motor überhitzt','Sicher anhalten, Motor im Leerlauf kurz abkühlen lassen, dann aus. Kühlmittelstand erst bei kaltem Motor prüfen.'],
   ['ectw',V.ect>=105&&V.ect<112,10,'w','Kühlmittel sehr warm','Last rausnehmen, am Berg einen Gang runter. Läuft der Lüfter?'],
