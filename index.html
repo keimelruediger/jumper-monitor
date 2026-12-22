@@ -62,7 +62,8 @@ h2,h3{margin:0}
 
 /* Meldungen */
 .alerts{display:grid;gap:8px;margin:10px 0 12px}
-.al{border-radius:12px;padding:10px 14px;background:var(--pan);display:grid;gap:2px}
+.al{border-radius:12px;padding:10px 14px;background:var(--pan);display:grid;gap:2px;align-content:start}
+.al button{justify-self:start;margin-top:6px}
 .al b{font-size:15px}.al span{font-size:14px;color:#cbd3d0}
 .al.k{background:var(--critbg)}.al.k b{color:#ffb9b9}.al.w{background:var(--warnbg)}.al.w b{color:#ffc27a}.al.i{background:var(--infobg)}
 .al.okk{padding:8px 14px}.al.okk b{color:#6fe0ae;font-size:14px}.al.okk span{display:none}
@@ -169,6 +170,29 @@ label.sw input{width:22px;height:22px;accent-color:var(--ok)}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
 .dlg[hidden]{display:none}
 .dlg>div{background:var(--pan);border-radius:16px;padding:20px;max-width:440px}
+/* Autoradio im Querformat (Dynavin 1024×600 / 1280×720): alles auf einen Blick, große Tippflächen */
+@media (orientation:landscape) and (min-width:760px) and (max-height:760px){
+.wrap{max-width:none;padding:6px 12px 14px}
+.top{display:flex;align-items:center;gap:10px;margin:0;padding:0 0 8px}
+.top h1{display:none}.topr{order:2;flex:none}
+.tabs{flex:1 1 auto;margin:0}.tabs button{min-height:48px;padding:0 6px;font-size:clamp(14px,1.45vw,18px)}
+.pill{max-width:17vw}#disc{min-height:48px}
+.alerts{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));margin:0 0 8px}.alerts:empty{display:none}
+.al{padding:8px 12px}.al b{font-size:17px}.al.okk{display:none}
+.rg,.rg[data-n]{gap:8px;margin-bottom:8px}
+.rgc{padding:8px 6px 6px}.rgl{font-size:clamp(13px,1.35vw,17px)}
+.rgc svg{max-width:min(190px,36vh)}.rgc .gs{font-size:clamp(12px,1.1vw,14px);min-height:18px}
+.strip{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:8px}
+.chip .l,.chip .s{font-size:clamp(12px,1.15vw,15px)}.chip .v{font-size:clamp(20px,2.1vw,27px)}
+#v-cockpit .card{display:flex;align-items:center;gap:20px;padding:8px 14px;margin:0}
+#v-cockpit .card>h3{margin:0;flex:none;display:block;font-size:15px}#v-cockpit .card>h3 .tag{display:none}
+#v-cockpit .kpis{flex:1;grid-template-columns:repeat(4,1fr)}
+#v-dpf:not([hidden]),#v-motor:not([hidden]),#v-more:not([hidden]),#svcList{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+#v-dpf>.rg,#v-motor>.rg{grid-column:1/-1;margin:0}#v-dpf>.rg{order:-1}
+#v-dpf>.card,#v-motor>.card,#v-more>.card,#svcList>.card{margin:0}
+.tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+button{min-height:48px}
+}
 </style>
 </head>
 <body>
@@ -362,9 +386,19 @@ label.sw input{width:22px;height:22px;accent-color:var(--ok)}
       <label class="sw"><input type="checkbox" id="oSnd" checked> Warnton bei kritischen Meldungen</label>
       <label class="sw"><input type="checkbox" id="oWake" checked> Display wach halten</label>
       <label class="sw"><input type="checkbox" id="oAuto" checked> Beim Öffnen automatisch verbinden</label>
+      <label class="sw"><input type="checkbox" id="oLi"> Bei Dunkelheit ans Abblendlicht erinnern</label>
+      <label class="sw"><input type="checkbox" id="oFog"> Auch bei Nebel erinnern (Wetterdienst)</label>
     </div>
     <p class="note">Die App merkt sich deinen Adapter nach dem ersten Verbinden und versucht es beim Öffnen von selbst, bis Adapter und Fahrzeug antworten. „Trennen“ stoppt das bis zum nächsten Öffnen.</p>
+    <p class="note">Licht: Ob es wirklich eingeschaltet ist, meldet das Fahrzeug über OBD nicht. Die App erinnert deshalb einmal pro Fahrt, sobald die Sonne tief steht. Dämmerung berechnet sie auf dem Gerät aus Uhrzeit und Standort. Für Nebel fragt sie bei Internetverbindung alle 15 Minuten den Wetterdienst <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:var(--info)">Open-Meteo</a> und schickt dafür deinen ungefähren Standort (auf rund 10 km gerundet) dorthin. Örtliche Nebelbänke erkennt sie nicht.</p>
     <p class="note" id="autoHint" hidden>Dein Chrome erlaubt das automatische Verbinden noch nicht. So schaltest du es frei: in Chrome <code>chrome://flags</code> öffnen, nach „Web Bluetooth new permissions backend“ suchen, auf „Enabled“ stellen und Chrome neu starten. Danach einmal von Hand verbinden.</p>
+  </div>
+  <div class="card">
+    <h3>Daten sichern und übernehmen</h3>
+    <p class="note" style="margin-top:0">Bei einem Update bleibt alles von selbst erhalten. Die Sicherung brauchst du für ein neues Gerät oder um Daten zwischen Handy und Autoradio zu übertragen. Sie enthält Fahrten, Regenerationen, Filterwerte, Wartung, Kilometerstand, eigene Werte und Fahrzeugdaten.</p>
+    <div class="btns"><button id="bSave">Daten sichern</button><button id="bLoad">Daten einlesen</button></div>
+    <input type="file" id="fLoad" accept=".json,application/json,text/plain" hidden>
+    <p class="note" id="bakInfo" aria-live="polite" style="margin:0"></p>
   </div>
   <div class="card"><h3>Meldungsverlauf</h3><div id="hist" class="note" style="margin:0">Noch keine Meldungen.</div></div>
   <div class="card">
@@ -377,7 +411,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--ok)}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 3.0 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
+  <p class="note" style="text-align:center">App-Version 3.1 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
 </section>
 
 <div class="dlg" id="natDlg" hidden><div style="width:min(460px,92vw)">
@@ -976,19 +1010,70 @@ function rules(){
   ['idl',run&&V.spd===0&&!V.rgNow&&S.idle>600,0,'i','Langer Leerlauf','Über zehn Minuten Standgas verrußt den Filter. Zum Heizen besser die Standheizung nutzen.'],
   ['ful',V.fuel<12,10,'w','Tank fast leer','Bald tanken. Leerfahren zieht beim Diesel Luft ins System.']
  ];
+ R.push(...liRules(run));
  syncKm();for(const x of svcAll())R.push(['svc_'+x.k,x.lv==='w'||x.lv==='i',0,x.lv==='w'?'w':'i',x.ti,x.tx]);updSvc();
  S.idle=run&&V.spd===0?(S.idle||0)+(S.dtl||0.3):0;S.dtl=S.demo?0.4:0.3;
  for(const[id,c,hold,lv,ti,tx]of R){
-  if(c){S.hold[id]=S.hold[id]||now;if(!S.act[id]&&now-S.hold[id]>=hold*1000){S.act[id]={lv,ti,tx};S.hist.unshift({t:new Date(),lv,ti});if(lv==='k')beep();renderHist()}
+  if(c){S.hold[id]=S.hold[id]||now;if(!S.act[id]&&now-S.hold[id]>=hold*1000){S.act[id]={id,lv,ti,tx};if(id.startsWith('li_'))beep(1,660);S.hist.unshift({t:new Date(),lv,ti});if(lv==='k')beep();renderHist()}
    else if(S.act[id])S.act[id].tx=tx}
   else{delete S.hold[id];delete S.act[id]}}
  const a=Object.values(S.act).sort((x,y)=>'kwi'.indexOf(x.lv)-'kwi'.indexOf(y.lv));
- $('#alerts').innerHTML=a.length?a.map(x=>`<div class="al ${x.lv}"><b>${esc(x.ti)}</b><span>${esc(x.tx)}</span></div>`).join(''):(S.on?'<div class="al okk"><b>Alles im grünen Bereich</b><span>Keine Auffälligkeiten in den Live-Werten.</span></div>':'');
+ const h=a.length?a.map(x=>`<div class="al ${x.lv}"><b>${esc(x.ti)}</b><span>${esc(x.tx)}</span>${x.id&&x.id.startsWith('li_')?'<button data-li>Licht ist an</button>':''}</div>`).join(''):(S.on?'<div class="al okk"><b>Alles im grünen Bereich</b><span>Keine Auffälligkeiten in den Live-Werten.</span></div>':'');const A=$('#alerts');if(A._h!==h||(h&&!A.firstChild)){A._h=h;A.innerHTML=h}
  $('#dtcDot').hidden=!V.mil}
-function beep(){if(!$('#oSnd').checked||!audio)return;try{audio.resume();for(let i=0;i<3;i++){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g).connect(audio.destination);o.start(audio.currentTime+i*.25);o.stop(audio.currentTime+i*.25+.15)}}catch(e){}}
+function beep(n=3,f=880){if(!$('#oSnd').checked||!audio)return;try{audio.resume();for(let i=0;i<n;i++){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.2;o.connect(g).connect(audio.destination);o.start(audio.currentTime+i*.25);o.stop(audio.currentTime+i*.25+.15)}}catch(e){}}
 function renderHist(){$('#hist').innerHTML=S.hist.slice(0,50).map(h=>`<div>${h.t.toLocaleTimeString('de-DE')} · ${h.lv==='k'?'Kritisch':h.lv==='w'?'Warnung':'Hinweis'}: ${esc(h.ti)}</div>`).join('')}
 async function keepAwake(){if($('#oWake').checked&&'wakeLock'in navigator){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.on&&!wake)keepAwake()});
+
+/* ---------- Daten sichern und einlesen ---------- */
+function saveFile(name,type,text){
+ if(NAT){if(NAT.save)NAT.save(name,type,text);else alert('Zum Speichern brauchst du die Radio-App ab Version 2.1.');return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+/* Adapter und Standort gehören zum Gerät und werden nicht übertragen */
+const BAK={jm_cfg:'o',jm_svc:'o',jm_km:'o',jm_fill:'o',jm_cus:'a',jm_trips:'a',jm_regen:'a'};
+function backup(){const d={};for(const k in BAK){const v=LS.get(k,null);if(v!=null)d[k]=v}
+ return JSON.stringify({app:'jumper-monitor',v:1,t:Date.now(),data:d})}
+function restore(txt){let j;try{j=JSON.parse(txt.replace(/^\ufeff/,''))}catch(e){throw Error('Das ist keine lesbare Sicherungsdatei.')}
+ if(!j||j.app!=='jumper-monitor'||!j.data||typeof j.data!=='object')throw Error('Das ist keine Sicherung aus dem Jumper Monitor.');
+ const out={};for(const k in BAK){let v=j.data[k];if(v==null)continue;
+  if(BAK[k]==='a'?!Array.isArray(v):typeof v!=='object'||Array.isArray(v))throw Error('Die Sicherung ist beschädigt.');
+  if(k==='jm_trips'||k==='jm_regen'){const m=new Map();for(const x of [...LS.get(k,[]),...v])if(x&&typeof x.t==='number')m.set(x.t,x);v=[...m.values()].sort((a,b)=>b.t-a.t).slice(0,k==='jm_trips'?30:20)}
+  if(k==='jm_cus')v=v.filter(c=>c&&typeof c.f==='string'&&/^[\dA-H+\-*\/%().,&|<>~^?:=\s]*$/.test(c.f));
+  if(k==='jm_fill'&&!(Array.isArray(v.trips)&&v.trips.every(x=>x&&Array.isArray(x.b))))continue;
+  out[k]=v}
+ if(!Object.keys(out).length)throw Error('Die Sicherung enthält keine Daten.');
+ return{t:j.t,out}}
+$('#bSave').onclick=()=>{saveFile('jumper-monitor-sicherung-'+new Date().toLocaleDateString('sv')+'.json','application/json',backup());if(!NAT)$('#bakInfo').textContent='Sicherung liegt im Ordner Downloads.'};
+$('#bLoad').onclick=()=>{if(S.on){alert('Bitte zuerst oben auf „Trennen“ tippen.');return}if(NAT&&!NAT.save){alert('Zum Einlesen brauchst du die Radio-App ab Version 2.1.');return}$('#fLoad').click()};
+$('#fLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const r=restore(await f.text());
+  if(!confirm(`Sicherung vom ${dt2(r.t)} einlesen? Fahrten und Regenerationen werden ergänzt. Wartung, Kilometerstand, Filterwerte, eigene Werte und Fahrzeugdaten werden durch die Sicherung ersetzt.`))return;
+  for(const k in r.out)LS.set(k,r.out[k]);location.reload()}
+ catch(x){$('#bakInfo').textContent=x.message}};
+
+/* ---------- Licht-Hinweis bei Dunkelheit und Nebel ---------- */
+const LI={on:LS.get('jm_li',true),fogOn:LS.get('jm_fog',false),pos:LS.get('jm_pos',null),posT:0,fog:false,vis:null,fogT:0,ack:{},t:{},off:0};
+/* Sonnenhöhe in Grad, Näherung auf etwa 0,3° genau */
+function sunEl(ms,la,lo){const r=Math.PI/180,d=ms/864e5-10957.5,g=(357.529+.98560028*d)*r,L=(280.459+.98564736*d+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,e=23.439*r;
+ const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L)),h=(280.46062+360.98564737*d+lo)*r-ra;
+ return Math.asin(Math.sin(la*r)*Math.sin(dec)+Math.cos(la*r)*Math.cos(dec)*Math.cos(h))/r}
+function liTick(){const now=Date.now();if(!LI.on&&!LI.fogOn||S.demo)return;
+ if(now-LI.posT>6e5&&navigator.geolocation){LI.posT=now;navigator.geolocation.getCurrentPosition(p=>{LI.pos={la:p.coords.latitude,lo:p.coords.longitude,t:Date.now()};LS.set('jm_pos',LI.pos)},()=>{},{maximumAge:6e5,timeout:3e4})}
+ if(!LI.fogOn){LI.fog=false;return}
+ if(LI.pos&&now-LI.pos.t<36e5&&now-LI.fogT>9e5){LI.fogT=now;
+  fetch(`https://api.open-meteo.com/v1/forecast?latitude=${LI.pos.la.toFixed(1)}&longitude=${LI.pos.lo.toFixed(1)}&current=visibility,weather_code`).then(r=>r.ok?r.json():Promise.reject()).then(j=>{const c=j.current||{};LI.vis=c.visibility??null;LI.fog=c.weather_code===45||c.weather_code===48||(LI.vis!=null&&LI.vis<1000)}).catch(()=>{LI.fog=false;LI.fogT=Date.now()-78e4})}}
+/* true, solange der Hinweis stehen soll: bis „Licht ist an“ oder höchstens 60 s */
+function liNeed(k,c){const now=Date.now();if(!c){delete LI.t[k];LI.ack[k]=false;return false}
+ if(LI.ack[k])return false;LI.t[k]=LI.t[k]||now;if(now-LI.t[k]>6e4){LI.ack[k]=true;return false}return true}
+function liRules(run){liTick();const now=Date.now();
+ if(run)LI.off=0;else{LI.off=LI.off||now;if(now-LI.off>6e4){LI.ack={};LI.t={}}return[]}
+ const p=LI.pos||{la:51,lo:10},dark=LI.on&&sunEl(now,p.la,p.lo)<3,fog=LI.fogOn&&LI.fog;
+ const f=liNeed('fog',fog),d=liNeed('dark',dark);
+ return[['li_fog',f,0,'w','Nebel: Abblendlicht an?',(LI.vis!=null?`Sichtweite laut Wetterdienst etwa ${LI.vis<1000?fmt(Math.round(LI.vis/50)*50,0)+' m':fmt(LI.vis/1000,1)+' km'}. `:'')+'Das Tagfahrlicht reicht nicht, hinten bleibt es dabei oft dunkel.'],
+  ['li_dark',d&&!f,0,'w','Es ist dunkel: Abblendlicht an?','Das Tagfahrlicht reicht nicht, hinten bleibt es dabei oft dunkel.']]}
+$('#alerts').addEventListener('click',e=>{if(e.target.closest('[data-li]')){LI.ack.fog=LI.fog;LI.ack.dark=true;delete S.act.li_fog;delete S.act.li_dark;e.target.closest('.al').remove()}});
+$('#oLi').checked=LI.on;$('#oLi').onchange=e=>{LI.on=e.target.checked;LS.set('jm_li',LI.on);LI.ack={}};
+$('#oFog').checked=LI.fogOn;$('#oFog').onchange=e=>{LI.fogOn=e.target.checked;LS.set('jm_fog',LI.fogOn);LI.fogT=0;LI.posT=0};
 
 /* ---------- Fahrprofil und Regenerationen ---------- */
 const dt2=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -1146,7 +1231,7 @@ function updSvc(){const L=svcAll();let due=false;
  $('#kmTag').textContent=V.odo>0&&!S.demo?'aus dem Steuergerät':KM?(KM.src==='obd'?'zuletzt vom Steuergerät':'von Hand')+' · '+dStr(new Date(KM.t)):'nicht bekannt';
  $('#kmTag').className='tag '+(km!=null?'ok':'')}
 function idleAlerts(){if(S.on)return;const a=svcAll().filter(x=>x.lv==='w'||x.lv==='i').sort((x,y)=>'wi'.indexOf(x.lv)-'wi'.indexOf(y.lv));
- $('#alerts').innerHTML=a.map(x=>`<div class="al ${x.lv}"><b>${esc(x.ti)}</b><span>${esc(x.tx)}</span></div>`).join('')}
+ $('#alerts')._h=null;$('#alerts').innerHTML=a.map(x=>`<div class="al ${x.lv}"><b>${esc(x.ti)}</b><span>${esc(x.tx)}</span></div>`).join('')}
 function svcSave(){LS.set('jm_svc',SVC);updSvc();idleAlerts()}
 $('#svcList').addEventListener('change',e=>{const f=e.target.dataset.f;if(!f)return;const k=e.target.closest('[data-k]').dataset.k;const s=SVC[k]=SVC[k]||{};
  const v=e.target.value.trim();if(v==='')delete s[f];else if(f==='d'||f==='due')s[f]=v;else{const n=+v;if(isFinite(n)&&n>0)s[f]=n;else delete s[f]}svcSave()});
@@ -1160,7 +1245,7 @@ $('#kmNow').addEventListener('change',e=>{const n=+e.target.value;if(!(n>0))retu
 const COLS=['rpm','spd','load','nm','ps','ect','oil','boost','rail','maf','lh','dp','dIn','egt1','volt'];
 function record(){if(!S.rec)return;S.rec.push([new Date().toLocaleTimeString('de-DE'),...COLS.map(k=>V[k]==null?'':(+V[k]).toFixed(2))]);$('#recN').textContent=S.rec.length+' Messpunkte';$('#bCsv').disabled=false}
 function csv(rows){const s=['Zeit;'+COLS.join(';'),...rows.map(r=>r.join(';').replace(/\./g,','))].join('\n');
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+s],{type:'text/csv'}));a.download='jumper-log.csv';document.body.appendChild(a);a.click();a.remove()}
+ saveFile('jumper-log.csv','text/csv','\ufeff'+s)}
 const rawL=[];function raw(s){rawL.push(s);if(rawL.length>120)rawL.shift();if(!$('#v-more').hidden){const p=$('#raw');p.textContent=rawL.join('\n');p.scrollTop=p.scrollHeight}}
 
 
@@ -1207,7 +1292,7 @@ $('#oAuto').checked=AUTO();$('#oAuto').onchange=e=>{LS.set('jm_auto',e.target.ch
 if(!NAT&&!(navigator.bluetooth&&navigator.bluetooth.getDevices))$('#autoHint').hidden=false;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoConnect()});
 setTimeout(autoConnect,300);
-window.__jm={S,get V(){return V},fill:{fillSample,fillTrip,renderFill,fillState,FD}};
+window.__jm={S,get V(){return V},fill:{fillSample,fillTrip,renderFill,fillState,FD},LI,sunEl};
 }
 </script>
 <script>

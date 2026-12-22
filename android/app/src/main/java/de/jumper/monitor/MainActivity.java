@@ -15,11 +15,15 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.GeolocationPermissions;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -43,6 +47,8 @@ public class MainActivity extends Activity {
     volatile BluetoothSocket sock;
     volatile OutputStream out;
     boolean rxReg = false;
+    ValueCallback<Uri[]> pick;
+    String saveText;
 
     final BroadcastReceiver rx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -70,7 +76,25 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        wv.setWebChromeClient(new WebChromeClient());
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                boolean ok = HOST.equals(Uri.parse(origin).getHost())
+                        && (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED);
+                cb.invoke(origin, ok, false);
+            }
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams fp) {
+                if (pick != null) pick.onReceiveValue(null);
+                pick = cb;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2);
+                } catch (Exception e) {
+                    pick = null;
+                    toast("Auf diesem Gerät fehlt eine Dateiauswahl.");
+                    return false;
+                }
+                return true;
+            }
+        });
         wv.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -87,6 +111,26 @@ public class MainActivity extends Activity {
             rxReg = true;
         } catch (Exception ignored) {}
         if (b != null) wv.restoreState(b); else wv.loadUrl(URL);
+    }
+
+    void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
+
+    @Override protected void onActivityResult(int req, int res, Intent d) {
+        super.onActivityResult(req, res, d);
+        Uri u = res == RESULT_OK && d != null ? d.getData() : null;
+        if (req == 2 && pick != null) {
+            pick.onReceiveValue(u == null ? null : new Uri[]{u});
+            pick = null;
+        }
+        if (req == 3) {
+            if (u != null && saveText != null) {
+                try (OutputStream o = getContentResolver().openOutputStream(u)) {
+                    o.write(saveText.getBytes(StandardCharsets.UTF_8));
+                    toast("Gespeichert.");
+                } catch (Exception e) { toast("Speichern fehlgeschlagen."); }
+            }
+            saveText = null;
+        }
     }
 
     void askPermissions() {
@@ -213,6 +257,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void close() { closeSock(); }
+
+        @JavascriptInterface public void save(String name, String mime, String text) {
+            runOnUiThread(() -> {
+                saveText = text;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType(mime).putExtra(Intent.EXTRA_TITLE, name), 3);
+                } catch (Exception e) { saveText = null; toast("Auf diesem Gerät fehlt eine Dateiauswahl."); }
+            });
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); wv.saveState(b); }
