@@ -262,7 +262,7 @@ button{min-height:48px}
   <div class="card" id="cLnk" hidden>
     <h3>Handy als Empfänger <span class="tag" id="lTag">aus</span></h3>
     <p class="note" id="lInfo" style="margin-top:0" aria-live="polite"></p>
-    <div class="btns"><button id="lRadio">Das hier ist das Radio</button><button id="lPhone">Das hier ist das Handy</button><button id="lBt" hidden>Bluetooth-Einstellungen</button><button id="lOff" hidden>Ausschalten</button></div>
+    <div class="btns"><button id="lRadio">Das hier ist das Radio</button><button id="lPhone">Das hier ist das Handy</button><button id="lBt" hidden>Bluetooth-Einstellungen</button><button id="lAuto" hidden>Autostart erlauben</button><button id="lOff" hidden>Ausschalten</button></div>
     <div class="clist" id="lList"></div>
   </div>
   <div class="card" id="cVic">
@@ -480,7 +480,7 @@ button{min-height:48px}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 3.5 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
+  <p class="note" style="text-align:center">App-Version 3.6 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
 </section>
 
 <div class="dlg" id="natDlg" hidden><div style="width:min(460px,92vw)">
@@ -1203,10 +1203,11 @@ const LK={to:LS.get('jm_link',null),relay:LS.get('jm_relay',false),up:false,msg:
 if(NAT){natOn('link',e=>{LK.up=!!e.up;LK.msg=e.msg||'';if(LK.up){VC.fail='';VC.scanT=0;VC.seen=0;BM.tryT=0;vicStart()}else bmsLost();renderLink()});
  natOn('remerr',e=>{VC.msg=e.msg;if(BM.pick){BM.pick();BM.msg=e.msg;renderBms()}if(!vicOk())renderVic();if(!solOk())renderSol()});
  natOn('blefail',e=>{const c=+e.code;if(c!==2&&c!==4)return;VC.fail=VC.msg=LK.to?'Das Handy lehnt die Suche gerade ab. Bluetooth am Handy aus- und wieder einschalten.':'Dieses Gerät kann Bluetooth LE nicht selbst empfangen. Richte „Handy als Empfänger“ ein.';if(!vicOk())renderVic();if(!solOk())renderSol()})}
-function renderLink(){if(!NAT)return;$('#cLnk').hidden=false;$('#cLnk').style.order=LK.to&&LK.up?5:'';const T=$('#lTag'),I=$('#lInfo'),B=(r,p,o)=>{$('#lRadio').hidden=!r;$('#lPhone').hidden=!p;$('#lOff').hidden=!o};$('#lBt').hidden=!LK.pick;
+function renderLink(){if(!NAT)return;$('#cLnk').hidden=false;$('#cLnk').style.order=LK.to&&LK.up?5:'';const T=$('#lTag'),I=$('#lInfo'),B=(r,p,o)=>{$('#lRadio').hidden=!r;$('#lPhone').hidden=!p;$('#lOff').hidden=!o};$('#lBt').hidden=!LK.pick;$('#lAuto').hidden=true;
  if(!NAT.linkTo){B(0,0,0);T.textContent='Update nötig';T.className='tag i';I.textContent='Kann dein Radio kein Bluetooth LE, holt dein Handy die Werte. Dafür brauchst du auf beiden Geräten die Radio-App ab Version 2.4.';return}
  if(LK.relay){B(0,0,1);let s={};try{s=JSON.parse(NAT.relayState())}catch(e){}T.textContent=!s.on?'gestoppt':s.up?'sendet':'wartet';T.className='tag '+(!s.on?'w':s.up?'ok':'i');
-  I.textContent=s.err||LK.msg||(!s.on?'Bitte ausschalten und neu starten.':s.up?'Die Werte gehen an '+(s.name||'das Radio')+'. Du kannst das Handy einstecken, der Bildschirm darf aus sein.':'Bereit. Jetzt am Radio „Das hier ist das Radio“ antippen und dieses Handy wählen.');return}
+  I.textContent=s.err||LK.msg||(!s.on?'Bitte ausschalten und neu starten.':s.up?'Die Werte gehen an '+(s.name||'das Radio')+'. Du kannst das Handy einstecken, der Bildschirm darf aus sein.':'Bereit. Jetzt am Radio „Das hier ist das Radio“ antippen und dieses Handy wählen.');
+  if(s.on&&NAT.allowAuto){$('#lAuto').hidden=s.auto!==false;I.textContent+=s.auto===false?' Damit die App künftig von selbst startet: „Autostart erlauben“ antippen und beim Standort „Immer zulassen“ wählen.':' Autostart ist an.'}return}
  if(LK.to){B(0,0,1);T.textContent=LK.up?'verbunden':'suche…';T.className='tag '+(LK.up?'ok':'i');I.textContent=LK.up?'Empfang läuft über '+(LK.to.name||'dein Handy')+'.':(LK.msg?LK.msg+' ':'')+'Am Handy die Radio-App öffnen, dort muss „wartet“ stehen. Neuer Versuch läuft von selbst.';return}
  B(1,1,0);T.textContent='aus';T.className='tag';I.textContent=LK.msg||'Kann dein Radio kein Bluetooth LE, holt dein Handy die Werte und schickt sie ans Radio. Zuerst am Handy einschalten, dann am Radio.'}
 $('#lPhone').onclick=()=>{LK.pick=false;$('#lList').innerHTML='';const r=NAT.relay(true);if(r!=='ok'){LK.msg=r;renderLink();return}
@@ -1214,6 +1215,7 @@ $('#lPhone').onclick=()=>{LK.pick=false;$('#lList').innerHTML='';const r=NAT.rel
 $('#lRadio').onclick=()=>{const L=$('#lList');LK.pick=!LK.pick;L.innerHTML='';LK.msg='';if(LK.pick){let a=[];try{a=JSON.parse(NAT.bonded())}catch(e){}
   LK.msg=a.length?'Tipp auf dein Handy. Fehlt es in der Liste, erst in den Bluetooth-Einstellungen mit dem Radio koppeln.':'Noch kein Gerät gekoppelt. Erst in den Bluetooth-Einstellungen das Handy mit dem Radio koppeln.';
   for(const d of a){const b=document.createElement('button');b.className='crow';b.innerHTML=`<span><b>${esc(d.name||'Gerät ohne Namen')}</b> · ${esc(d.addr)}</span>`;b.onclick=()=>{LK.to={addr:d.addr,name:d.name};LS.set('jm_link',LK.to);LK.pick=false;LK.msg='';L.innerHTML='';bmsClose();VC.fail='';NAT.linkTo(d.addr,true);renderLink()};L.appendChild(b)}}renderLink()};
+$('#lAuto').onclick=()=>NAT.allowAuto();
 $('#lBt').onclick=()=>NAT.openSettings('bt');
 $('#lOff').onclick=()=>{if(LK.relay){NAT.relay(false);LK.relay=false;localStorage.removeItem('jm_relay')}if(LK.to){bmsClose();NAT.linkTo('',true);LK.to=null;LK.up=false;localStorage.removeItem('jm_link')}LK.msg='';VC.scanT=0;renderLink();renderBms()};
 /* Bluetooth-Test mit Bericht zum Abfotografieren */

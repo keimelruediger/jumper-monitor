@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothServerSocket;
 import android.bluetooth.BluetoothSocket;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
@@ -50,8 +51,13 @@ public class RelayService extends Service {
         super.onCreate();
         err = "";
         peer = "";
-        try { startForeground(1, note("Wartet auf das Radio")); }
-        catch (Exception e) { err = "Android erlaubt den Dienst nicht. Bitte Bluetooth und Standort für die App erlauben."; run = false; stopSelf(); return; }
+        try {
+            try { startForeground(1, note("Wartet auf das Radio")); }
+            catch (Exception e) {
+                if (Build.VERSION.SDK_INT < 29) throw e;
+                startForeground(1, note("Wartet auf das Radio"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            }
+        } catch (Exception e) { err = "Android erlaubt den Dienst nicht. Bitte Bluetooth und Standort für die App erlauben."; run = false; stopSelf(); return; }
         me = this;
         ad = BluetoothAdapter.getDefaultAdapter();
         le = new Le(this, new Le.Sink() {

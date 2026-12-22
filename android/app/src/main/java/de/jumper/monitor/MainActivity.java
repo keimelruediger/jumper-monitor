@@ -151,6 +151,15 @@ public class MainActivity extends Activity {
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
     }
 
+    long autoT = 0;
+
+    @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
+        super.onRequestPermissionsResult(req, p, r);
+        if (req != 5 || AutoStart.allowed(this)) return;
+        if (System.currentTimeMillis() - autoT < 800) new Bridge().openSettings("app");
+        toast("Bitte bei Berechtigungen den Standort auf „Immer zulassen“ stellen.");
+    }
+
     static String safeName(BluetoothDevice d) {
         try { String n = d.getName(); return n == null ? "" : n; } catch (SecurityException e) { return ""; }
     }
@@ -292,6 +301,7 @@ public class MainActivity extends Activity {
         /** Handy: Dienst ein- oder ausschalten, der Werte ans Radio schickt. */
         @JavascriptInterface public String relay(boolean on) {
             Intent i = new Intent(MainActivity.this, RelayService.class);
+            AutoStart.want(MainActivity.this, on);
             if (!on) { stopService(i); return "ok"; }
             if (RelayService.me != null) return "ok";
             String no = le.bleBlock();
@@ -305,7 +315,20 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return "Der Dienst lässt sich nicht starten."; }
         }
 
-        @JavascriptInterface public String relayState() { return RelayService.state(); }
+        @JavascriptInterface public String relayState() {
+            try { return new JSONObject(RelayService.state()).put("auto", AutoStart.allowed(MainActivity.this)).toString(); }
+            catch (Exception e) { return "{}"; }
+        }
+
+        /** Standort "Immer zulassen" anfragen. Fragt Android nicht mehr, öffnen sich die App-Einstellungen. */
+        @JavascriptInterface public void allowAuto() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 29 || AutoStart.allowed(MainActivity.this)) return;
+                if (!le.permBt() || !le.has(Manifest.permission.ACCESS_FINE_LOCATION)) { askPermissions(); return; }
+                autoT = System.currentTimeMillis();
+                requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 5);
+            });
+        }
 
         @JavascriptInterface public void openSettings(final String what) {
             runOnUiThread(() -> {
