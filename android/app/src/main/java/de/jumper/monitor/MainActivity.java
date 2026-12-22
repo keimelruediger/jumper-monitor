@@ -11,9 +11,7 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothSocket;
-import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
-import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.BroadcastReceiver;
@@ -21,9 +19,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -44,8 +44,9 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Zeigt den Jumper Monitor und verbindet klassische Bluetooth-OBD-Stecker (SPP) wie Car Scanner. */
@@ -129,15 +130,44 @@ public class MainActivity extends Activity {
     final ScanCallback vic = new ScanCallback() {
         @Override public void onScanResult(int type, ScanResult r) {
             byte[] b = r.getScanRecord() == null ? null : r.getScanRecord().getManufacturerSpecificData(0x02E1);
+            if (b == null || b.length < 16 || b[0] != 0x10 || (b[4] != 1 && b[4] != 2)) return;
             long now = System.currentTimeMillis();
-            if (b == null || b.length < 20 || b[4] != 2 || now - vicT < 900) return;
-            vicT = now;
-            StringBuilder h = new StringBuilder();
-            for (byte x : b) h.append(String.format("%02x", x & 255));
-            emitSimple("vic", "hex", h.toString());
+            Long last = vicT.get(r.getDevice().getAddress());
+            if (last != null && now - last < 900) return;
+            vicT.put(r.getDevice().getAddress(), now);
+            emitSimple("vic", "hex", hex(b));
         }
+        @Override public void onScanFailed(int code) { emitSimple("blefail", "code", String.valueOf(code)); }
     };
-    long vicT = 0;
+    final Map<String, Long> vicT = new HashMap<>();
+
+    static String hex(byte[] b) {
+        StringBuilder h = new StringBuilder();
+        for (byte x : b) h.append(String.format("%02x", x & 255));
+        return h.toString();
+    }
+
+    boolean has(String p) { return Build.VERSION.SDK_INT < 23 || checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+    boolean permBt() { return Build.VERSION.SDK_INT < 31 || (has(Manifest.permission.BLUETOOTH_SCAN) && has(Manifest.permission.BLUETOOTH_CONNECT)); }
+
+    boolean locationOn() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        try {
+            if (Build.VERSION.SDK_INT >= 28) return ((LocationManager) getSystemService(LOCATION_SERVICE)).isLocationEnabled();
+            return Settings.Secure.getInt(getContentResolver(), Settings.Secure.LOCATION_MODE, 0) != 0;
+        } catch (Exception e) { return true; }
+    }
+
+    /** null, wenn die LE-Suche Ergebnisse liefern kann, sonst der Grund. Android schweigt sonst einfach. */
+    String bleBlock() {
+        if (ad == null) return "Kein Bluetooth im Gerät.";
+        if (!permBt()) return "Bluetooth-Berechtigung fehlt. Bitte in den Android-Einstellungen erlauben.";
+        if (!has(Manifest.permission.ACCESS_FINE_LOCATION)) return "Standort-Berechtigung fehlt. Ohne sie zeigt Android keine Bluetooth-Geräte.";
+        if (!ad.isEnabled()) return "Bluetooth ist ausgeschaltet.";
+        if (!locationOn()) return "Der Standort ist ausgeschaltet. Bitte einschalten, sonst zeigt Android keine Bluetooth-Geräte.";
+        if (ad.getBluetoothLeScanner() == null) return "Dieses Gerät stellt kein Bluetooth LE bereit.";
+        return null;
+    }
 
     void vicStop() {
         try { if (ad != null && ad.getBluetoothLeScanner() != null) ad.getBluetoothLeScanner().stopScan(vic); } catch (Exception ignored) {}
@@ -153,9 +183,13 @@ public class MainActivity extends Activity {
                 o.put("type", "bmsdev");
                 o.put("addr", r.getDevice().getAddress());
                 o.put("name", n == null || n.isEmpty() ? safeName(r.getDevice()) : n);
+                o.put("rssi", r.getRssi());
+                byte[] v = r.getScanRecord() == null ? null : r.getScanRecord().getManufacturerSpecificData(0x02E1);
+                if (v != null) o.put("vic", hex(v));
                 emit(o);
             } catch (Exception ignored) {}
         }
+        @Override public void onScanFailed(int code) { emitSimple("blefail", "code", String.valueOf(code)); }
     };
 
     void bmsScanStop() {
@@ -170,9 +204,7 @@ public class MainActivity extends Activity {
 
     void gattData(BluetoothGatt g, byte[] b) {
         if (g != gatt || b == null) return;
-        StringBuilder h = new StringBuilder();
-        for (byte x : b) h.append(String.format("%02x", x & 255));
-        emitSimple("bmsdata", "hex", h.toString());
+        emitSimple("bmsdata", "hex", hex(b));
     }
 
     final BluetoothGattCallback gcb = new BluetoothGattCallback() {
@@ -373,14 +405,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public String startVictron() {
             if (ad == null) return "Kein Bluetooth im Gerät.";
-            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return "Dieses Radio hat kein Bluetooth LE. Der SmartShunt lässt sich hier nicht empfangen.";
+            String no = bleBlock();
+            if (no != null) return no;
             try {
-                if (!ad.isEnabled()) return "Bluetooth ist ausgeschaltet.";
-                BluetoothLeScanner sc = ad.getBluetoothLeScanner();
-                if (sc == null) return "Bluetooth LE ist nicht bereit.";
                 vicStop();
-                sc.startScan(Collections.singletonList(new ScanFilter.Builder().setManufacturerData(0x02E1, new byte[]{0x10}, new byte[]{(byte) 0xFF}).build()),
-                        new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), vic);
+                /* ohne Filter: manche Radios filtern Herstellerdaten in der Hardware falsch */
+                ad.getBluetoothLeScanner().startScan(null, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), vic);
                 return "ok";
             } catch (SecurityException e) {
                 return "Bluetooth-Berechtigung fehlt. Bitte in den Android-Einstellungen erlauben.";
@@ -389,11 +419,35 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void stopVictron() { vicStop(); }
 
+        @JavascriptInterface public String bleStatus() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("app", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+                o.put("android", Build.VERSION.RELEASE);
+                o.put("model", Build.MANUFACTURER + " " + Build.MODEL);
+                o.put("on", ad != null && ad.isEnabled());
+                o.put("le", ad != null && ad.getBluetoothLeScanner() != null && getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE));
+                o.put("permBt", permBt());
+                o.put("permLoc", has(Manifest.permission.ACCESS_FINE_LOCATION));
+                o.put("loc", locationOn());
+            } catch (Exception ignored) {}
+            return o.toString();
+        }
+
+        @JavascriptInterface public void openSettings(final String what) {
+            runOnUiThread(() -> {
+                try {
+                    startActivity("loc".equals(what) ? new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                            : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) { toast("Bitte die Android-Einstellungen von Hand öffnen."); }
+            });
+        }
+
         @JavascriptInterface public String bmsScan() {
             if (ad == null) return "Kein Bluetooth im Gerät.";
-            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return "Dieses Radio hat kein Bluetooth LE. Der Akku lässt sich hier nicht verbinden.";
+            String no = bleBlock();
+            if (no != null) { if (!permBt()) runOnUiThread(MainActivity.this::askPermissions); return no; }
             try {
-                if (!ad.isEnabled() || ad.getBluetoothLeScanner() == null) return "Bluetooth ist ausgeschaltet.";
                 bmsScanStop();
                 ad.getBluetoothLeScanner().startScan(null, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), bmsScan);
                 return "ok";
