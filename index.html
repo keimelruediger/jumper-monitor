@@ -169,6 +169,9 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
 .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:8px;align-items:end}
 .form label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
 input[type=text],input[type=number],input[type=date],input[type=month],select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px;width:100%}
+.fill{display:flex;align-items:center;gap:14px;margin:4px 0 10px}.fbar{flex:1;height:14px;border-radius:7px;background:var(--pan3);overflow:hidden}
+.fbar i{display:block;height:100%;width:0;border-radius:7px;background:var(--ok);transition:width .4s}.fbar i.i{background:var(--info)}.fbar i.w{background:var(--warn)}
+.fv{font-size:26px;font-weight:700;min-width:4.5em;text-align:right}.spark{height:46px;margin:4px 0 6px}.spark svg{width:100%;height:100%}
 .svs{margin:0 0 10px;font-size:15px}.svs b{font-variant-numeric:tabular-nums}
 .svs .bar{height:8px;border-radius:4px;background:var(--pan3);margin-top:8px;overflow:hidden}.svs .bar i{display:block;height:100%;border-radius:4px;background:var(--ok)}
 .svs .bar i.i{background:var(--info)}.svs .bar i.w{background:var(--warn)}
@@ -254,6 +257,14 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
       <svg class="ring" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="34" fill="none" stroke="var(--pan3)" stroke-width="9"/><circle class="v2" id="dRing" cx="42" cy="42" r="34" fill="none" stroke="var(--ok)" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 42 42)"/><text id="dRingT" x="42" y="47" text-anchor="middle" class="gt" style="font-size:14px;fill:var(--ink)">–</text></svg>
       <div><b id="dTitle">Noch keine Daten</b><span id="dText">Nach dem Verbinden erscheint hier der Zustand des Partikelfilters.</span></div>
     </div>
+  </div>
+  <div class="card" id="cFill" hidden>
+    <h3>Füllstand aus dem Differenzdruck <span class="tag" id="fTag">Schätzung</span></h3>
+    <div class="fill"><div class="fbar"><i id="fBar"></i></div><div class="fv num" id="fVal">–</div></div>
+    <p class="svs" id="fTxt">Noch zu wenig Messwerte.</p>
+    <div class="spark" id="fSpark" aria-label="Verlauf der letzten Fahrten"></div>
+    <div class="btns"><button id="fClean">Filter ist gerade frisch regeneriert</button></div>
+    <p class="note">So rechnet die App: Sie misst während der Fahrt, wie viel Druck der Filter pro Gramm Luft aufbaut, getrennt für wenig, mittlere und viel Luft (25–40, 40–60, 60–90 g/s), und vergleicht das mit dem saubersten Wert der letzten Fahrten bei gleicher Luftmenge. Je mehr Ruß, desto höher der Gegendruck. Das ist keine Grammzahl, sondern ein Trend. Die Grenzen (gelb ab +50 %, Warnung ab +80 %) sind Erfahrungswerte und werden mit deinen Fahrten genauer. Fällt der Wert von einer Fahrt zur nächsten stark, hat der Motor regeneriert.</p>
   </div>
   <div class="rg" id="gDpf"></div>
   <div class="card"><h3>Messwerte Abgas</h3><div class="tiles" id="tDpf"></div>
@@ -384,7 +395,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--acc)}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 2.6 · 21.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
+  <p class="note" style="text-align:center">App-Version 2.7 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
 </section>
 
 <div class="dlg" id="natDlg" hidden><div style="width:min(460px,92vw)">
@@ -791,6 +802,7 @@ function compute(){
  if(rg&&!S.rgOn){S.rgOn=true;S.rgStart=now;S.rgMax=T||0}
  if(rg&&T)S.rgMax=Math.max(S.rgMax,T);
  if(!rg&&S.rgOn&&rg!==null){S.rgOn=false;const dur=(now-S.rgStart)/60000;if(dur>1.5){const L=LS.get('jm_regen',[]);L.unshift({t:S.rgStart,min:dur,max:S.rgMax,src});LS.set('jm_regen',L.slice(0,20));renderRegen()}}
+ fillSample();
  /* Fahrt */
  const tp=S.trip;if(tp&&dt){
   if(tp.cold==null&&V.ect!=null)tp.cold=V.ect<40;
@@ -800,7 +812,7 @@ function compute(){
   if(T!=null&&T>=350)tp.hot+=dt;
   if(V.rpm>2000&&V.spd>60)tp.high+=dt;
   if(V.ps>tp.maxPs)tp.maxPs=V.ps;if(V.nm>tp.maxNm)tp.maxNm=V.nm}}
-function saveTrip(){const tp=S.trip;if(!tp||tp.run<60)return;
+function saveTrip(){const tp=S.trip;fillTrip();if(!tp||tp.run<60)return;
  const L=LS.get('jm_trips',[]);L.unshift({t:tp.start,min:tp.run/60,km:tp.dist,hot:tp.hot/60,high:tp.high/60,temp:V.dT!=null});LS.set('jm_trips',L.slice(0,30));if(!S.demo&&!(V.odo>0)&&KM&&tp.dist>0){KM.v+=tp.dist;KM.t=Date.now();LS.set('jm_km',KM)}S.trip=null;renderProfile();updSvc()}
 addEventListener('pagehide',()=>{if(S.on&&S.trip){saveTrip()}});
 
@@ -949,6 +961,8 @@ function render(){
  else if(V.rgTrig!=null){ring=V.rgTrig;rt=fmt(V.rgTrig,0)+' %';col=V.rgTrig>=85?'var(--warn)':'var(--ok)';ti=V.rgTrig>=85?'Regeneration steht bald an':'Filter in Ordnung';tx=V.rgTrig>=85?'Plane die nächste Fahrt möglichst 20 Minuten auf Landstraße oder Autobahn.':'Keine Regeneration aktiv. Der Wert zeigt, wie nah die nächste Regeneration ist.'}
  else if(V.soot!=null){ring=Math.min(100,V.soot/30*100);rt=fmt(V.soot,1);ti='Rußbeladung';tx='Aus deinem eigenen Wert. Ab etwa 25–30 g regeneriert der Motor bei passender Fahrt.'}
  else if(V.dT!=null){ti='Keine Regeneration';tx=`Abgas ${fmt(V.dT,0)} °C. Eine Regeneration erkennt die App am Temperaturanstieg auf über 470 °C.`;ring=Math.min(100,V.dT/600*100);rt=fmt(V.dT,0)+'°';col=V.dT>470?'var(--acc)':'var(--info)'}
+ else if(fillState().rise!=null){const f=fillState();ring=Math.min(100,f.rise/1.2*100);rt='+'+Math.round(f.rise*100)+'%';col=f.lv==='w'?'var(--warn)':f.lv==='i'?'var(--info)':'var(--ok)';
+  ti=f.lv==='w'?'Regeneration bald fällig':f.lv==='i'?'Filter füllt sich':'Filter ziemlich frei';tx='Geschätzt aus dem Differenzdruck: Gegendruck '+Math.round(f.rise*100)+' % über dem sauberen Filter. Details weiter unten.'}
  else if(S.on){ti='Kein DPF-Wert über Standard-OBD';tx='Dein Motorsteuergerät meldet weder Abgastemperatur noch Regenerationsstatus. Abhilfe: Rußbeladung als eigenen Wert unter „Mehr“ eintragen.'}
  if(ti){$('#dTitle').textContent=ti;$('#dText').textContent=tx;$('#dRing').setAttribute('stroke-dasharray',ring.toFixed(0)+' 100');$('#dRing').setAttribute('stroke',col);$('#dRingT').textContent=rt;st.className='state'+(V.rgNow?' run':'')}
  /* Öl */
@@ -956,12 +970,13 @@ function render(){
   $('#oilN').style.left=Math.min(100,Math.max(0,V.oil/1.4))+'%'}
  else if(S.on&&!S.sup.has(0x5C)){$('#oilT').textContent='Öltemperatur nicht verfügbar';$('#oilX').textContent=`Dein Motorsteuergerät liefert sie nicht über Standard-OBD. Faustregel: Das Öl ist etwa 10–15 Minuten nach dem Kühlmittel (jetzt ${fmt(V.ect,0)} °C) warm. Bis dahin unter 2.500 U/min bleiben.`;$('#oilTag').textContent='nicht verfügbar'}
  if(V.oilp!=null){$('#opTag').textContent='eigener Wert';$('#opTag').className='tag ok';$('#opBox').innerHTML=`<div class="oilv num">${fmt(V.oilp,1)}<small>bar</small></div>`}
- renderTiles()}
+ renderTiles();renderFill()}
 
 /* ---------- Warnungen und Hinweise ---------- */
 function rules(){
  const now=Date.now(),run=V.rpm>400;
  const R=[
+  ['dpff',fillState().lv==='w'&&V.rpm>400,30,'i','Partikelfilter füllt sich',`Gegendruck ${Math.round((fillState().rise||0)*100)} % über dem sauberen Filter (Schätzung). Plane bald 20 Minuten Landstraße oder Autobahn über 2.000 U/min ein.`],
   ['nores',S.on&&now-(S.lastOk||now)>8000,0,'w','Fahrzeug antwortet nicht',`Seit ${fmt((now-S.lastOk)/1000,0)} s keine Werte vom Steuergerät, die Anzeigen stehen. Zündung aus? Oder hat sich eine andere App wie Car Scanner den Adapter geholt? Andere App ganz schließen, Zündung an, dann „Trennen“ und neu verbinden.`],
   ['mil',V.mil,0,'k','Motorkontrollleuchte an',`${V.ndtc||'Mindestens ein'} Fehler gespeichert. Im Reiter „Fehler“ auslesen.`],
   ['ectk',V.ect>=112,3,'k','Motor überhitzt','Sicher anhalten, Motor im Leerlauf kurz abkühlen lassen, dann aus. Kühlmittelstand erst bei kaltem Motor prüfen.'],
@@ -1051,6 +1066,51 @@ $('#cList').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;CUS.splice(
 $('#cfPs').value=CFG.ps;$('#cfNm').value=CFG.nm;
 for(const[id,k]of[['#cfPs','ps'],['#cfNm','nm']])$(id).onchange=e=>{const v=+e.target.value;if(v>20){CFG[k]=v;LS.set('jm_cfg',CFG);buildTiles()}};
 
+
+
+/* ---------- DPF-Füllstand aus dem Differenzdruck ---------- */
+/* Verglichen wird Druck pro Luftmenge, getrennt nach Luftmenge (Stadt/Land/Autobahn), damit die Fahrweise das Ergebnis nicht verfälscht */
+const FB=[25,40,60,90];
+const FD=Object.assign({base:null,trips:[],drop:null},LS.get('jm_fill',{}));
+if(FD.base!=null&&!Array.isArray(FD.base))FD.base=null;FD.trips=FD.trips.filter(x=>Array.isArray(x.b));
+const med=a=>{const b=[...a].sort((x,y)=>x-y),n=b.length;return n?(n%2?b[n>>1]:(b[n/2-1]+b[n/2])/2):null};
+S.fs=[[],[],[]];S.fsT=0;
+const fBin=m=>m<FB[0]||m>FB[3]?-1:m<FB[1]?0:m<FB[2]?1:2;
+function fillSample(){const now=Date.now();if(now-S.fsT<1000)return;
+ if(!(V.rpm>700&&V.dp!=null&&V.dp>2&&V.maf!=null&&!V.rgNow))return;const k=fBin(V.maf);if(k<0)return;
+ S.fsT=now;const a=S.fs[k];a.push(V.dp/V.maf);if(a.length>600)a.shift()}
+const fMed=fs=>fs.map(a=>a.length>=15?med(a):null);
+function fillBase(){const T=FD.trips.slice(0,30);return[0,1,2].map(k=>{const v=T.map(x=>x.b[k]).filter(x=>x!=null);
+ const auto=v.length>=3?Math.min(...v):null,m=FD.base?FD.base[k]:null;return m!=null&&auto!=null?Math.min(m,auto):m??auto})}
+function riseOf(b,base){const r=[];b.forEach((v,k)=>{if(v!=null&&base[k]!=null)r.push(v/base[k]-1)});return r.length?Math.max(0,r.reduce((x,y)=>x+y)/r.length):null}
+function fillState(){const base=fillBase(),lm=fMed(S.fs);let cur=lm,live=lm.some(x=>x!=null);
+ if(!live){cur=FD.trips[0]?FD.trips[0].b:null}
+ const o={cur,base,live,rise:null,lv:'',have:!!cur&&cur.some(x=>x!=null)};if(!o.have)return o;
+ o.rise=riseOf(cur,base);
+ if(o.rise==null)for(const t of FD.trips){const r=riseOf(t.b,base);if(r!=null){o.rise=r;o.live=false;o.old=t.t;break}}
+ if(o.rise!=null)o.lv=o.rise>=0.8?'w':o.rise>=0.5?'i':'ok';return o}
+function fillTrip(){const b=fMed(S.fs);S.fs=[[],[],[]];if(S.demo||!b.some(x=>x!=null))return;
+ const prev=FD.trips[0];FD.trips.unshift({t:Date.now(),b});FD.trips=FD.trips.slice(0,40);
+ if(prev){const r=riseOf(b,prev.b.map(x=>x));if(r===0){const d=b.map((v,k)=>v!=null&&prev.b[k]!=null?v/prev.b[k]:null).filter(x=>x!=null);if(d.length&&d.reduce((x,y)=>x+y)/d.length<0.75)FD.drop=Date.now()}}
+ LS.set('jm_fill',FD);renderFill()}
+function renderFill(){const f=fillState(),c=$('#cFill');
+ c.hidden=!(FD.trips.length||S.fs.length||(S.on&&has('dp')&&has('maf')));if(c.hidden)return;
+ const tag=$('#fTag');
+ if(!f.have){$('#fVal').textContent='–';$('#fBar').style.width='0';$('#fTxt').textContent=(FD.base?'Sauberer Filter ist gespeichert. ':'')+(S.on?'Sammle Messwerte… Fahr ein paar Minuten gleichmäßig, dann erscheint der erste Wert.':'Noch keine Messwerte. Sie entstehen beim Fahren.');tag.textContent='Schätzung';tag.className='tag'}
+ else if(f.rise==null){$('#fVal').textContent='lernt';$('#fBar').style.width='0';$('#fTxt').textContent=`Die App lernt noch, wie dein sauberer Filter aussieht. Nach drei Fahrten mit je ein paar Minuten gleichmäßiger Fahrt geht es los (bisher ${FD.trips.length}). Verglichen wird nur bei ähnlicher Luftmenge, Stadt- und Autobahnwerte lernt die App getrennt. Wenn du weißt, dass er gerade regeneriert hat, tipp auf den Knopf unten.`;tag.textContent='lernt';tag.className='tag i'}
+ else{const pc=Math.round(f.rise*100);$('#fVal').textContent='+'+pc+' %';const b=$('#fBar');b.style.width=Math.min(100,f.rise/1.2*100)+'%';b.className=f.lv==='ok'?'':f.lv;
+  tag.textContent=f.lv==='w'?'Regeneration fällig':f.lv==='i'?'füllt sich':'frei';tag.className='tag '+f.lv;
+  $('#fTxt').textContent=(f.lv==='w'?'Der Gegendruck ist deutlich gestiegen. Plane bald 20 Minuten Landstraße oder Autobahn über 2.000 U/min ein, damit der Filter frei brennen kann.':f.lv==='i'?'Der Filter füllt sich. Bei der nächsten längeren Fahrt hat er Gelegenheit zu regenerieren.':'Der Filter ist ziemlich frei.')+
+   ` Gegendruck ${pc} % über dem sauberen Filter${f.live?' (diese Fahrt)':f.old&&f.old!==(FD.trips[0]||{}).t?' (Fahrt vom '+dt2(f.old)+', bei dieser Luftmenge lernt die App noch)':' (letzte Fahrt)'}.`+(FD.drop?` Letzter starker Abfall am ${dt2(FD.drop)}, vermutlich eine Regeneration.`:'')}
+ const T=FD.trips.slice(0,20).reverse().map(x=>riseOf(x.b,f.base)).filter(x=>x!=null);
+ if(T.length>=2){const ys=T,mx=Math.max(1,...ys),W=300,H=46;
+  const pts=ys.map((y,i)=>`${(i/(ys.length-1)*W).toFixed(1)},${(H-3-y/mx*(H-8)).toFixed(1)}`).join(' ');
+  const yw=(H-3-0.8/mx*(H-8)).toFixed(1);
+  $('#fSpark').innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${yw}" y2="${yw}" stroke="var(--warn)" stroke-dasharray="4 4" stroke-width="1" opacity=".6"/><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`}
+ else $('#fSpark').innerHTML=''}
+$('#fClean').onclick=()=>{const f=fillState();if(!f.live&&!f.have){alert('Dafür braucht die App erst Messwerte. Fahr ein paar Minuten gleichmäßig und tipp dann noch einmal.');return}
+ if(!confirm('Den aktuellen Gegendruck als „sauberer Filter“ übernehmen? Nur tippen, wenn der Filter gerade regeneriert hat.'))return;
+ FD.base=f.cur.slice();FD.trips=[];FD.drop=Date.now();LS.set('jm_fill',FD);renderFill()};
 
 /* ---------- Wartung ---------- */
 const SVD={
@@ -1166,12 +1226,12 @@ $('#bRec').onclick=()=>{if(S.rec){S.saved=S.rec;S.rec=null;$('#bRec').textConten
 $('#bCsv').onclick=()=>{const r=S.rec||S.saved;if(r)csv(r)};
 $('#tForm').onsubmit=async e=>{e.preventDefault();const c=$('#tIn').value.trim().toUpperCase();if(!c||!tr)return;$('#tIn').value='';S.busy++;try{await elm.send(c,6000)}finally{S.busy--}};
 for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x===b);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+b.dataset.v;if(b.dataset.v==='more')$('#raw').textContent=rawL.join('\n');scrollTo({top:0})};
-buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();
+buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();renderFill();
 $('#oAuto').checked=AUTO();$('#oAuto').onchange=e=>{LS.set('jm_auto',e.target.checked);if(e.target.checked){S.noAuto=false;autoConnect()}else{S.auto=false;$('#cAuto').textContent=''}};
 if(!NAT&&!(navigator.bluetooth&&navigator.bluetooth.getDevices))$('#autoHint').hidden=false;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoConnect()});
 setTimeout(autoConnect,300);
-window.__jm={S,get V(){return V}};
+window.__jm={S,get V(){return V},fill:{fillSample,fillTrip,renderFill,fillState,FD}};
 }
 </script>
 <script>
