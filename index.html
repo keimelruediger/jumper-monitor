@@ -191,7 +191,7 @@ label.sw input{width:22px;height:22px;accent-color:var(--ok)}
 #v-cockpit .card{display:flex;align-items:center;gap:20px;padding:8px 14px;margin:0}
 #v-cockpit .card>h3{margin:0;flex:none;display:block;font-size:15px}#v-cockpit .card>h3 .tag{display:none}
 #v-cockpit .kpis{flex:1;grid-template-columns:repeat(4,1fr)}
-#cVic,#cSol,#cBt{grid-column:1}#cBms{grid-column:2;grid-row:1/span 4}#v-bat:not([hidden]){grid-template-rows:auto auto auto 1fr}
+#cLnk,#cVic,#cSol,#cBt{grid-column:1}#cBms{grid-column:2;grid-row:1/span 5}#v-bat:not([hidden]){grid-template-rows:auto auto auto auto 1fr}
 #v-bat .fill{margin:0 0 8px}#v-bat .tiles{grid-template-columns:repeat(4,1fr);gap:6px}#v-bat .tile{padding:5px 8px}#v-bat .tile .v{font-size:16px}#v-bat .card{padding:10px 12px}
 #v-bat:not([hidden]),#v-dpf:not([hidden]),#v-motor:not([hidden]),#v-more:not([hidden]),#svcList{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
 #v-dpf>.rg,#v-motor>.rg{grid-column:1/-1;margin:0}#v-dpf>.rg{order:-1}
@@ -259,6 +259,12 @@ button{min-height:48px}
 
 <!-- ===== Batterie ===== -->
 <section class="view" id="v-bat" hidden>
+  <div class="card" id="cLnk" hidden>
+    <h3>Handy als Empfänger <span class="tag" id="lTag">aus</span></h3>
+    <p class="note" id="lInfo" style="margin-top:0" aria-live="polite"></p>
+    <div class="btns"><button id="lRadio">Das hier ist das Radio</button><button id="lPhone">Das hier ist das Handy</button><button id="lBt" hidden>Bluetooth-Einstellungen</button><button id="lOff" hidden>Ausschalten</button></div>
+    <div class="clist" id="lList"></div>
+  </div>
   <div class="card" id="cVic">
     <h3>Victron SmartShunt <span class="tag" id="vTag">nicht eingerichtet</span></h3>
     <div id="vBox" hidden>
@@ -474,7 +480,7 @@ button{min-height:48px}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 3.4 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
+  <p class="note" style="text-align:center">App-Version 3.5 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
 </section>
 
 <div class="dlg" id="natDlg" hidden><div style="width:min(460px,92vw)">
@@ -1180,7 +1186,7 @@ async function vicWatch(d){if(!d.watchAdvertisements){VC.msg=VFLAG;return}
  if(d.__jmAC)d.__jmAC.abort();d.__jmAC=new AbortController();await d.watchAdvertisements({signal:d.__jmAC.signal})}
 async function vicStart(){const cs=[VC.cfg,SO.cfg].filter(Boolean);if(!cs.length||document.visibilityState!=='visible'||VC.test)return;const now=Date.now();
  if(now-VC.scanT<(now-VC.seen<6e4?6e5:3e4))return;VC.scanT=now;
- try{if(NAT){if(!NAT.startVictron){VC.msg='Dafür brauchst du die neue Radio-App ab Version 2.3.';return}const r=NAT.startVictron();VC.msg=r==='ok'?'':r;return}
+ try{if(NAT){if(!NAT.startVictron){VC.msg='Dafür brauchst du die neue Radio-App ab Version 2.3.';return}const r=NAT.startVictron();VC.msg=r==='ok'?VC.fail||'':r;return}
   const B=navigator.bluetooth;if(!B){VC.msg='Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android verwenden.';return}
   if(!B.getDevices){VC.msg=VFLAG;return}
   const ds=await B.getDevices();VC.msg='';for(const c of cs){const d=ds.find(x=>x.id===c.id);if(d)await vicWatch(d);else VC.msg='Tipp unter „Einstellungen“ einmal auf „Shunt auswählen“ beziehungsweise „Regler auswählen“.'}
@@ -1192,16 +1198,34 @@ $('#sForm').onsubmit=e=>{e.preventDefault();const k=$('#sKey').value.replace(/[\
  SO.cfg={...(SO.cfg||{}),key:k};SO.d=null;SO.bad=0;VC.scanT=0;LS.set('jm_sol',SO.cfg);$('#sSet').open=false;renderSol();vicStart()};
 $('#sDel').onclick=()=>{if(!confirm('Solarregler aus der App entfernen?'))return;localStorage.removeItem('jm_sol');SO.cfg=null;SO.d=null;$('#sKey').value='';renderSol();idleAlerts()};
 if(SO.cfg)$('#sKey').value=SO.cfg.key;
+/* Handy empfängt Bluetooth LE und reicht es ans Radio weiter */
+const LK={to:LS.get('jm_link',null),relay:LS.get('jm_relay',false),up:false,msg:'',pick:false};
+if(NAT){natOn('link',e=>{LK.up=!!e.up;LK.msg=e.msg||'';if(LK.up){VC.fail='';VC.scanT=0;VC.seen=0;BM.tryT=0;vicStart()}else bmsLost();renderLink()});
+ natOn('remerr',e=>{VC.msg=e.msg;if(BM.pick){BM.pick();BM.msg=e.msg;renderBms()}if(!vicOk())renderVic();if(!solOk())renderSol()});
+ natOn('blefail',e=>{const c=+e.code;if(c!==2&&c!==4)return;VC.fail=VC.msg=LK.to?'Das Handy lehnt die Suche gerade ab. Bluetooth am Handy aus- und wieder einschalten.':'Dieses Gerät kann Bluetooth LE nicht selbst empfangen. Richte „Handy als Empfänger“ ein.';if(!vicOk())renderVic();if(!solOk())renderSol()})}
+function renderLink(){if(!NAT)return;$('#cLnk').hidden=false;$('#cLnk').style.order=LK.to&&LK.up?5:'';const T=$('#lTag'),I=$('#lInfo'),B=(r,p,o)=>{$('#lRadio').hidden=!r;$('#lPhone').hidden=!p;$('#lOff').hidden=!o};$('#lBt').hidden=!LK.pick;
+ if(!NAT.linkTo){B(0,0,0);T.textContent='Update nötig';T.className='tag i';I.textContent='Kann dein Radio kein Bluetooth LE, holt dein Handy die Werte. Dafür brauchst du auf beiden Geräten die Radio-App ab Version 2.4.';return}
+ if(LK.relay){B(0,0,1);let s={};try{s=JSON.parse(NAT.relayState())}catch(e){}T.textContent=!s.on?'gestoppt':s.up?'sendet':'wartet';T.className='tag '+(!s.on?'w':s.up?'ok':'i');
+  I.textContent=s.err||LK.msg||(!s.on?'Bitte ausschalten und neu starten.':s.up?'Die Werte gehen an '+(s.name||'das Radio')+'. Du kannst das Handy einstecken, der Bildschirm darf aus sein.':'Bereit. Jetzt am Radio „Das hier ist das Radio“ antippen und dieses Handy wählen.');return}
+ if(LK.to){B(0,0,1);T.textContent=LK.up?'verbunden':'suche…';T.className='tag '+(LK.up?'ok':'i');I.textContent=LK.up?'Empfang läuft über '+(LK.to.name||'dein Handy')+'.':(LK.msg?LK.msg+' ':'')+'Am Handy die Radio-App öffnen, dort muss „wartet“ stehen. Neuer Versuch läuft von selbst.';return}
+ B(1,1,0);T.textContent='aus';T.className='tag';I.textContent=LK.msg||'Kann dein Radio kein Bluetooth LE, holt dein Handy die Werte und schickt sie ans Radio. Zuerst am Handy einschalten, dann am Radio.'}
+$('#lPhone').onclick=()=>{LK.pick=false;$('#lList').innerHTML='';const r=NAT.relay(true);if(r!=='ok'){LK.msg=r;renderLink();return}
+ LK.msg='';LK.relay=true;LS.set('jm_relay',true);bmsClose();if($('#oAuto').checked)$('#oAuto').click();setTimeout(renderLink,600);renderLink();renderBms()};
+$('#lRadio').onclick=()=>{const L=$('#lList');LK.pick=!LK.pick;L.innerHTML='';LK.msg='';if(LK.pick){let a=[];try{a=JSON.parse(NAT.bonded())}catch(e){}
+  LK.msg=a.length?'Tipp auf dein Handy. Fehlt es in der Liste, erst in den Bluetooth-Einstellungen mit dem Radio koppeln.':'Noch kein Gerät gekoppelt. Erst in den Bluetooth-Einstellungen das Handy mit dem Radio koppeln.';
+  for(const d of a){const b=document.createElement('button');b.className='crow';b.innerHTML=`<span><b>${esc(d.name||'Gerät ohne Namen')}</b> · ${esc(d.addr)}</span>`;b.onclick=()=>{LK.to={addr:d.addr,name:d.name};LS.set('jm_link',LK.to);LK.pick=false;LK.msg='';L.innerHTML='';bmsClose();VC.fail='';NAT.linkTo(d.addr,true);renderLink()};L.appendChild(b)}}renderLink()};
+$('#lBt').onclick=()=>NAT.openSettings('bt');
+$('#lOff').onclick=()=>{if(LK.relay){NAT.relay(false);LK.relay=false;localStorage.removeItem('jm_relay')}if(LK.to){bmsClose();NAT.linkTo('',true);LK.to=null;LK.up=false;localStorage.removeItem('jm_link')}LK.msg='';VC.scanT=0;renderLink();renderBms()};
 /* Bluetooth-Test mit Bericht zum Abfotografieren */
 $('#xTest').onclick=async()=>{if(VC.test)return;VC.test=true;const O=$('#xOut'),B=$('#xTest');O.hidden=false;B.disabled=true;$('#xSet').hidden=true;const L=[$('.wrap').textContent.match(/App-Version [\d.]+/)[0]],put=()=>{O.textContent=L.join('\n')};
- try{if(NAT){if(!NAT.bleStatus){L.push('Radio-App zu alt. Bitte Version 2.3 installieren.');return}
-   const s=JSON.parse(NAT.bleStatus()),j=x=>x?'ja':'NEIN';L.push('Radio-App '+s.app+' · Android '+s.android+' · '+s.model,'Bluetooth an: '+j(s.on),'Bluetooth LE vorhanden: '+j(s.le),'Berechtigung Bluetooth: '+j(s.permBt),'Berechtigung Standort: '+j(s.permLoc),'Standort eingeschaltet: '+j(s.loc));put();
-   if(!s.loc||!s.permBt||!s.permLoc){L.push('','→ '+(!s.loc?'Bitte den Standort einschalten. Ohne ihn zeigt Android keine Bluetooth-Geräte.':'Bitte die fehlende Berechtigung erlauben.'));$('#xSet').hidden=false;$('#xSet').onclick=()=>NAT.openSettings(!s.loc?'loc':'app');return}
-   const D={},off=natOn('bmsdev',d=>{const o=D[d.addr]||{};D[d.addr]={name:d.name||o.name||'',rssi:d.rssi,vic:d.vic||o.vic||''}});const e2=natOn('blefail',e=>L.push('Suche abgelehnt, Code '+e.code));const r=NAT.bmsScan();if(r!=='ok')L.push(r);
+ try{if(NAT){if(!NAT.bleStatus){L.push('Radio-App zu alt. Bitte die neueste Version installieren.');return}
+   const s=JSON.parse(NAT.bleStatus()),j=x=>x?'ja':'NEIN';if(s.link){if(!s.up){L.push('Empfang über Handy: nicht verbunden','','→ Am Handy die Radio-App öffnen und unter „Batterie“ den Empfänger einschalten.');return}L.push('Empfang über Handy:')}L.push('Radio-App '+s.app+' · Android '+s.android+' · '+s.model,'Bluetooth an: '+j(s.on),'Bluetooth LE vorhanden: '+j(s.le),'Berechtigung Bluetooth: '+j(s.permBt),'Berechtigung Standort: '+j(s.permLoc),'Standort eingeschaltet: '+j(s.loc));put();
+   if(!s.loc||!s.permBt||!s.permLoc){L.push('','→ '+(!s.loc?'Bitte den Standort einschalten. Ohne ihn zeigt Android keine Bluetooth-Geräte.':'Bitte die fehlende Berechtigung erlauben.'));$('#xSet').hidden=!!s.link;$('#xSet').onclick=()=>NAT.openSettings(!s.loc?'loc':'app');return}
+   const D={},off=natOn('bmsdev',d=>{const o=D[d.addr]||{};D[d.addr]={name:d.name||o.name||'',rssi:d.rssi,vic:d.vic||o.vic||''}});const e2=natOn('blefail',e=>L.push('Suche abgelehnt, Code '+e.code));let rej=0;const e3=natOn('blefail',()=>rej=1),e4=natOn('remerr',e=>L.push(e.msg));const r=NAT.bmsScan();if(r!=='ok')L.push(r);
    for(let i=12;i>0&&r==='ok';i--){O.textContent=L.join('\n')+`\n\nSuche läuft… noch ${i} s, ${Object.keys(D).length} Geräte`;await sleep(1000)}
-   NAT.bmsStopScan();off();e2();const A=Object.values(D).sort((a,b)=>b.rssi-a.rssi),VI=A.filter(d=>d.vic);
+   NAT.bmsStopScan();off();e2();e3();e4();const A=Object.values(D).sort((a,b)=>b.rssi-a.rssi),VI=A.filter(d=>d.vic);
    L.push('','Geräte gefunden: '+A.length,'davon Victron: '+VI.length);for(const d of A.slice(0,15))L.push(`${d.rssi} dBm  ${d.name||'(ohne Namen)'}${d.vic?'  [Victron, '+({'01':'Solar','02':'Shunt'}[d.vic.slice(8,10)]||(d.vic.startsWith('10')&&d.vic.length>=16?'Typ '+d.vic.slice(8,10):'ohne Instant Readout'))+']':''}`);
-   L.push('','→ '+(!A.length?'Das Radio empfängt gar nichts über Bluetooth LE. Viele Autoradios können das trotz Angabe nicht. Bitte den Test auch am Handy machen.':!VI.length?'Es kommt Bluetooth an, aber kein Victron-Gerät. Näher ans Gerät gehen und die Victron-App auf allen Handys schließen.':VI.some(d=>d.vic.startsWith('10')&&d.vic.length>=16)?'Victron wird empfangen. Der Shunt sollte gleich erscheinen.':'Victron ist in Reichweite, sendet aber keine Messwerte. „Instant Readout“ in der Victron-App einschalten.'));
+   L.push('','→ '+(!A.length&&rej&&!s.link?'Dieses Gerät lehnt die LE-Suche ab und kann Shunt, Solar und Akku nicht selbst empfangen. Richte oben „Handy als Empfänger“ ein.':!A.length?'Das Radio empfängt gar nichts über Bluetooth LE. Viele Autoradios können das trotz Angabe nicht. Bitte den Test auch am Handy machen.':!VI.length?'Es kommt Bluetooth an, aber kein Victron-Gerät. Näher ans Gerät gehen und die Victron-App auf allen Handys schließen.':VI.some(d=>d.vic.startsWith('10')&&d.vic.length>=16)?'Victron wird empfangen. Der Shunt sollte gleich erscheinen.':'Victron ist in Reichweite, sendet aber keine Messwerte. „Instant Readout“ in der Victron-App einschalten.'));
   }else{const b=navigator.bluetooth;L.push((navigator.userAgent.match(/Android [\d.]+/)||['kein Android'])[0]+' · '+(navigator.userAgent.match(/Chrome\/\d+/)||['kein Chrome'])[0],'Web Bluetooth: '+(b?'ja':'NEIN'));if(!b){L.push('','→ Bitte die App in Chrome auf Android öffnen.');return}
    L.push('Bluetooth an: '+(await b.getAvailability()?'ja':'NEIN'),'Geräte merken (getDevices): '+(b.getDevices?'ja':'NEIN'),'Funkdaten lesen (watchAdvertisements): '+(window.BluetoothDevice&&'watchAdvertisements'in BluetoothDevice.prototype?'ja':'NEIN'),'Shunt ausgewählt: '+(VC.cfg&&VC.cfg.id?'ja':'nein'),'Akku ausgewählt: '+(BM.cfg?'ja':'nein'));
    L.push('','→ '+(!b.getDevices||!('watchAdvertisements'in BluetoothDevice.prototype)?VFLAG:'Chrome ist bereit. Bleibt die Geräteliste leer: am Handy den Standort einschalten und in den Android-Einstellungen bei Chrome „Geräte in der Nähe“ und „Standort“ erlauben. Victron- und Akku-App schließen.'))}
@@ -1264,11 +1288,11 @@ async function bmsOpen(d){if(BM.busy)return;BM.busy=true;bmsClose();BM.buf=[];BM
  }catch(e){try{l&&l.close()}catch(x){}BM.link=null;BM.msg=e.message}finally{BM.busy=false;BM.tryT=Date.now();renderBms()}}
 function bmsDiag(){const p=$('#bDiag');p.hidden=false;const sh=u=>u.endsWith('-0000-1000-8000-00805f9b34fb')?u.slice(4,8):u;
  p.textContent='Gerät: '+(BM.cfg?BM.cfg.name:'')+'\nErkannt: '+(BM.kind||'–')+'\n'+BM.svc.map(x=>sh(x.s)+' / '+sh(x.c)+(x.n?' N':'')+(x.w?' W':'')).join('\n')+(BM.log.length?'\nDaten:\n'+BM.log.join('\n'):'')}
-async function bmsTick(){if(!BM.cfg||BM.cfg.unk||BM.link||BM.busy||BM.pick||document.visibilityState!=='visible'||Date.now()-BM.tryT<3e4)return;BM.tryT=Date.now();
+async function bmsTick(){if(!BM.cfg||BM.cfg.unk||LK.relay||(LK.to&&!LK.up)||BM.link||BM.busy||BM.pick||document.visibilityState!=='visible'||Date.now()-BM.tryT<3e4)return;BM.tryT=Date.now();
  if(NAT){if(NAT.bmsConnect&&BM.cfg.addr)bmsOpen({addr:BM.cfg.addr,name:BM.cfg.name});return}
  const B=navigator.bluetooth;if(!B||!B.getDevices){BM.msg='Zum Verbinden auf „Akku verbinden“ tippen.';return}
  const d=(await B.getDevices()).find(x=>x.id===BM.cfg.id);if(d)bmsOpen(d);else BM.msg='Zum Verbinden auf „Akku verbinden“ tippen.'}
-$('#bPick').onclick=async()=>{$('#bDiag').hidden=true;BM.kind='';const L=$('#bList');
+$('#bPick').onclick=async()=>{if(LK.relay){BM.msg='Der Akku wird jetzt am Radio verbunden, dieses Handy reicht ihn nur weiter.';renderBms();return}$('#bDiag').hidden=true;BM.kind='';const L=$('#bList');
  if(NAT){if(!NAT.bmsScan){BM.msg='Für den Akku brauchst du die Radio-App ab Version 2.2.';renderBms();return}
   if(BM.pick){BM.pick();return}bmsClose();L.innerHTML='';const seen={};const r=NAT.bmsScan();BM.msg=r==='ok'?'Suche läuft… Tipp auf deinen Akku. Er muss in der Nähe und wach sein.':r;
   if(r==='ok'){const off=natOn('bmsdev',d=>{if(!d.addr)return;if(seen[d.addr]){if(d.name&&!seen[d.addr].n){seen[d.addr].n=1;seen[d.addr].e.querySelector('b').textContent=d.name}return}const b=document.createElement('button');b.className='crow';b.innerHTML=`<span><b>${esc(d.name||'Gerät ohne Namen')}</b> · ${esc(d.addr)}${d.rssi?' · '+(d.rssi>-65?'sehr nah':d.rssi>-80?'nah':'entfernt'):''}</span>`;seen[d.addr]={n:!!d.name,e:b};b.onclick=()=>{BM.pick();bmsOpen(d)};b.dataset.r=d.rssi||-99;L.insertBefore(b,[...L.children].find(x=>+x.dataset.r<+b.dataset.r)||null)});
@@ -1524,7 +1548,7 @@ $('#bRec').onclick=()=>{if(S.rec){S.saved=S.rec;S.rec=null;$('#bRec').textConten
 $('#bCsv').onclick=()=>{const r=S.rec||S.saved;if(r)csv(r)};
 $('#tForm').onsubmit=async e=>{e.preventDefault();const c=$('#tIn').value.trim().toUpperCase();if(!c||!tr)return;$('#tIn').value='';S.busy++;try{await elm.send(c,6000)}finally{S.busy--}};
 for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x===b);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+b.dataset.v;document.body.dataset.v=b.dataset.v;if(b.dataset.v==='more')$('#raw').textContent=rawL.join('\n');scrollTo({top:0})};
-buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();renderFill();renderVic();renderSol();vicStart();renderBms();
+buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();renderFill();renderVic();renderSol();if(NAT&&NAT.linkTo){if(LK.relay){const r=NAT.relay(true);LK.msg=r==='ok'?'':r}else if(LK.to)NAT.linkTo(LK.to.addr,false);setInterval(()=>{if(LK.relay)renderLink()},3000)}renderLink();vicStart();renderBms();
 $('#oAuto').checked=AUTO();$('#oAuto').onchange=e=>{LS.set('jm_auto',e.target.checked);if(e.target.checked){S.noAuto=false;autoConnect()}else{S.auto=false;$('#cAuto').textContent=''}};
 if(!NAT&&!(navigator.bluetooth&&navigator.bluetooth.getDevices))$('#autoHint').hidden=false;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoConnect()});
