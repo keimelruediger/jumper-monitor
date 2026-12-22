@@ -54,6 +54,8 @@ h2,h3{margin:0}
 .tabs button[aria-selected=true]{background:var(--pan3);color:#fff;font-weight:700}
 .tabs button .dot{position:absolute;top:7px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
 .view[hidden]{display:none}
+body[data-v=bat] #conn{display:none}
+#bCells .tile{padding:5px 10px}#bCells .tile .v{font-size:16px}
 
 /* Verbinden */
 .conn h2{font-size:18px;margin-bottom:4px}
@@ -141,6 +143,8 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
 .phase i{display:block;height:100%;width:0;border-radius:6px;background:var(--ok);transition:width .4s}.phase i.w{background:var(--warn)}.phase i.k{background:var(--crit)}
 .phl{position:relative;height:16px;font-size:11px;color:var(--mut)}.phl span{position:absolute;transform:translateX(-50%);white-space:nowrap}.phl span:first-child{transform:none}
 
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:15px;color:#cbd3d0}summary::before{content:"+";width:18px;font-weight:700}details[open]>summary::before{content:"–"}
+
 /* Fehler, Formulare */
 .dtc{border-top:1px solid var(--line);padding:12px 0}
 .dtc:first-of-type{border-top:0}
@@ -187,9 +191,10 @@ label.sw input{width:22px;height:22px;accent-color:var(--ok)}
 #v-cockpit .card{display:flex;align-items:center;gap:20px;padding:8px 14px;margin:0}
 #v-cockpit .card>h3{margin:0;flex:none;display:block;font-size:15px}#v-cockpit .card>h3 .tag{display:none}
 #v-cockpit .kpis{flex:1;grid-template-columns:repeat(4,1fr)}
-#v-dpf:not([hidden]),#v-motor:not([hidden]),#v-more:not([hidden]),#svcList{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+#v-bat .fill{margin:0 0 8px}#v-bat .tiles{grid-template-columns:repeat(4,1fr);gap:6px}#v-bat .tile{padding:5px 8px}#v-bat .tile .v{font-size:16px}#v-bat .card{padding:10px 12px}
+#v-bat:not([hidden]),#v-dpf:not([hidden]),#v-motor:not([hidden]),#v-more:not([hidden]),#svcList{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
 #v-dpf>.rg,#v-motor>.rg{grid-column:1/-1;margin:0}#v-dpf>.rg{order:-1}
-#v-dpf>.card,#v-motor>.card,#v-more>.card,#svcList>.card{margin:0}
+#v-bat>.card,#v-dpf>.card,#v-motor>.card,#v-more>.card,#svcList>.card{margin:0}
 .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 button{min-height:48px}
 }
@@ -206,6 +211,7 @@ button{min-height:48px}
   </div>
   <nav class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-v="cockpit">Cockpit</button>
+    <button role="tab" aria-selected="false" data-v="bat">Batterie</button>
     <button role="tab" aria-selected="false" data-v="temp">Temperatur</button>
     <button role="tab" aria-selected="false" data-v="dpf">DPF</button>
     <button role="tab" aria-selected="false" data-v="motor">Motor &amp; Öl</button>
@@ -247,6 +253,46 @@ button{min-height:48px}
       <div class="kpi"><div class="l">Ø Verbrauch</div><div class="v num" id="kAvg">–</div></div>
       <div class="kpi"><div class="l">Spitze</div><div class="v num" id="kPeak">–</div></div>
     </div>
+  </div>
+</section>
+
+<!-- ===== Batterie ===== -->
+<section class="view" id="v-bat" hidden>
+  <div class="card" id="cVic">
+    <h3>Victron SmartShunt <span class="tag" id="vTag">nicht eingerichtet</span></h3>
+    <div id="vBox" hidden>
+      <div class="fill"><div class="fbar"><i id="vBar"></i></div><div class="fv num" id="vSoc">–</div></div>
+      <div class="tiles" id="vTiles"></div>
+    </div>
+    <p class="note" id="vInfo" aria-live="polite">Zeigt die Werte deines Victron SmartShunt, auch ohne OBD-Verbindung.</p>
+    <details id="vSet"><summary>Einrichten</summary>
+      <ol class="tips" style="margin:10px 0">
+        <li>In der Victron-App (VictronConnect) den SmartShunt öffnen, dann oben rechts das Zahnrad und die drei Punkte antippen und „Produktinfo“ wählen.</li>
+        <li>„Instant Readout über Bluetooth“ einschalten, bei „Verschlüsselungsdaten“ auf „Anzeigen“ tippen und den Schlüssel kopieren.</li>
+        <li>Hier einfügen, Batterietyp wählen und speichern. Danach die Victron-App schließen.</li>
+      </ol>
+      <form class="form" id="vForm">
+        <label>Schlüssel (32 Zeichen)<input type="text" id="vKey" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+        <label>Batterietyp<select id="vTyp"><option value="li">Lithium (LiFePO4)</option><option value="pb">AGM, Gel oder Säure</option></select></label>
+        <button class="pri">Speichern</button>
+      </form>
+      <div class="btns"><button id="vPick" hidden>Shunt auswählen</button><button id="vDel" hidden>Entfernen</button></div>
+      <p class="note">Orange wird es bei Lithium ab 20 %, rot ab 10 %. Bei AGM, Gel und Säure ab 50 % und 30 %, weil tiefere Entladung diese Batterien schädigt.</p>
+    </details>
+  </div>
+  <div class="card" id="cBms">
+    <h3>Akku (LiThink) <span class="tag" id="bTag">nicht eingerichtet</span></h3>
+    <div id="bBox" hidden>
+      <div class="fill"><div class="fbar"><i id="bBar"></i></div><div class="fv num" id="bSoc">–</div></div>
+      <div class="tiles" id="bTiles"></div>
+      <p class="note" style="margin:10px 0 4px">Einzelne Zellen</p>
+      <div class="tiles" id="bCells"></div>
+    </div>
+    <p class="note" id="bInfo" aria-live="polite"></p>
+    <div class="btns"><button id="bPick">Akku verbinden</button><button id="bDelB" hidden>Entfernen</button></div>
+    <div class="clist" id="bList"></div>
+    <pre id="bDiag" hidden></pre>
+    <p class="note">Vorher die LiThink-App ganz schließen, der Akku spricht meist nur mit einer App. Der Jumper Monitor liest nur und ändert am Akku nichts.</p>
   </div>
 </section>
 
@@ -395,7 +441,7 @@ button{min-height:48px}
   </div>
   <div class="card">
     <h3>Daten sichern und übernehmen</h3>
-    <p class="note" style="margin-top:0">Bei einem Update bleibt alles von selbst erhalten. Die Sicherung brauchst du für ein neues Gerät oder um Daten zwischen Handy und Autoradio zu übertragen. Sie enthält Fahrten, Regenerationen, Filterwerte, Wartung, Kilometerstand, eigene Werte und Fahrzeugdaten.</p>
+    <p class="note" style="margin-top:0">Bei einem Update bleibt alles von selbst erhalten. Die Sicherung brauchst du für ein neues Gerät oder um Daten zwischen Handy und Autoradio zu übertragen. Sie enthält Fahrten, Regenerationen, Filterwerte, Wartung, Kilometerstand, eigene Werte, Fahrzeugdaten und den Schlüssel deines SmartShunt.</p>
     <div class="btns"><button id="bSave">Daten sichern</button><button id="bLoad">Daten einlesen</button></div>
     <input type="file" id="fLoad" accept=".json,application/json,text/plain" hidden>
     <p class="note" id="bakInfo" aria-live="polite" style="margin:0"></p>
@@ -411,7 +457,7 @@ button{min-height:48px}
     <form class="term" id="tForm"><input type="text" id="tIn" autocomplete="off" autocapitalize="characters" placeholder="Befehl"><button>Senden</button></form>
     <pre id="raw"></pre>
   </div>
-  <p class="note" style="text-align:center">App-Version 3.1 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
+  <p class="note" style="text-align:center">App-Version 3.3 · 22.12.2026 · Wartung, Verbindungswächter, Autostart, Radio-App</p>
 </section>
 
 <div class="dlg" id="natDlg" hidden><div style="width:min(460px,92vw)">
@@ -963,7 +1009,8 @@ function render(){
   (V.oil!=null?chip('Motoröl',V.oil,'°C',0,os.lv,os.tag):chip('Ansaugluft',V.iat,'°C',0,V.iat>60?'w':'',''))+
   (!dpfDirect()?(fE.rise==null?'':chip('Filter-Gegendruck',fE.rise*100,'%',0,fE.lv,'über sauberem Filter')):`<div class="chip ${dLv}"><div class="l">Partikelfilter</div><div class="v" style="font-size:17px;padding:3px 0 2px">${V.rgNow?'regeneriert':V.rgNow===false||V.rgTrig!=null?'bereit':'–'}</div><div class="s">${dS||'&nbsp;'}</div></div>`)+
   chip('Bordspannung',V.volt,'V',1,vLv,V.rpm>400?'Ladespannung':'Batterie')+
-  chip('Verbrauch',V.l100??V.lh,V.l100!=null?'l/100':'l/h',1,'',V.lhEst?'geschätzt':'');
+  chip('Verbrauch',V.l100??V.lh,V.l100!=null?'l/100':'l/h',1,'',V.lhEst?'geschätzt':'')+
+  (bat()?chip('Aufbaubatterie',bat().soc,'%',0,vicLv(),vicSub()):'');
  if(tp){const m=tp.run/60;$('#kDist').innerHTML=fmt(tp.dist,1)+'<small>km</small>';$('#kTime').innerHTML=fmt(m,0)+'<small>min</small>';
   $('#kAvg').innerHTML=tp.dist>0.5?fmt(tp.fuel/tp.dist*100,1)+'<small>l/100</small>':'–';
   $('#kPeak').innerHTML=fmt(tp.maxPs,0)+'<small>PS</small>';$('#tripTag').textContent=tp.fuelEst?'Verbrauch geschätzt':'gemessen'}
@@ -1010,7 +1057,7 @@ function rules(){
   ['idl',run&&V.spd===0&&!V.rgNow&&S.idle>600,0,'i','Langer Leerlauf','Über zehn Minuten Standgas verrußt den Filter. Zum Heizen besser die Standheizung nutzen.'],
   ['ful',V.fuel<12,10,'w','Tank fast leer','Bald tanken. Leerfahren zieht beim Diesel Luft ins System.']
  ];
- R.push(...liRules(run));
+ R.push(...liRules(run),...vicRules());
  syncKm();for(const x of svcAll())R.push(['svc_'+x.k,x.lv==='w'||x.lv==='i',0,x.lv==='w'?'w':'i',x.ti,x.tx]);updSvc();
  S.idle=run&&V.spd===0?(S.idle||0)+(S.dtl||0.3):0;S.dtl=S.demo?0.4:0.3;
  for(const[id,c,hold,lv,ti,tx]of R){
@@ -1030,7 +1077,7 @@ function saveFile(name,type,text){
  if(NAT){if(NAT.save)NAT.save(name,type,text);else alert('Zum Speichern brauchst du die Radio-App ab Version 2.1.');return}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
 /* Adapter und Standort gehören zum Gerät und werden nicht übertragen */
-const BAK={jm_cfg:'o',jm_svc:'o',jm_km:'o',jm_fill:'o',jm_cus:'a',jm_trips:'a',jm_regen:'a'};
+const BAK={jm_cfg:'o',jm_svc:'o',jm_km:'o',jm_fill:'o',jm_vic:'o',jm_cus:'a',jm_trips:'a',jm_regen:'a'};
 function backup(){const d={};for(const k in BAK){const v=LS.get(k,null);if(v!=null)d[k]=v}
  return JSON.stringify({app:'jumper-monitor',v:1,t:Date.now(),data:d})}
 function restore(txt){let j;try{j=JSON.parse(txt.replace(/^\ufeff/,''))}catch(e){throw Error('Das ist keine lesbare Sicherungsdatei.')}
@@ -1040,6 +1087,7 @@ function restore(txt){let j;try{j=JSON.parse(txt.replace(/^\ufeff/,''))}catch(e)
   if(k==='jm_trips'||k==='jm_regen'){const m=new Map();for(const x of [...LS.get(k,[]),...v])if(x&&typeof x.t==='number')m.set(x.t,x);v=[...m.values()].sort((a,b)=>b.t-a.t).slice(0,k==='jm_trips'?30:20)}
   if(k==='jm_cus')v=v.filter(c=>c&&typeof c.f==='string'&&/^[\dA-H+\-*\/%().,&|<>~^?:=\s]*$/.test(c.f));
   if(k==='jm_fill'&&!(Array.isArray(v.trips)&&v.trips.every(x=>x&&Array.isArray(x.b))))continue;
+  if(k==='jm_vic'){if(!/^[\da-f]{32}$/.test(v.key))continue;v={key:v.key,typ:v.typ==='pb'?'pb':'li'}}
   out[k]=v}
  if(!Object.keys(out).length)throw Error('Die Sicherung enthält keine Daten.');
  return{t:j.t,out}}
@@ -1050,6 +1098,143 @@ $('#fLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
   if(!confirm(`Sicherung vom ${dt2(r.t)} einlesen? Fahrten und Regenerationen werden ergänzt. Wartung, Kilometerstand, Filterwerte, eigene Werte und Fahrzeugdaten werden durch die Sicherung ersetzt.`))return;
   for(const k in r.out)LS.set(k,r.out[k]);location.reload()}
  catch(x){$('#bakInfo').textContent=x.message}};
+
+/* ---------- Aufbaubatterie: Victron SmartShunt (Instant Readout) ---------- */
+const VC={cfg:LS.get('jm_vic',null),d:null,t:0,bad:0,seen:0,dev:null,ck:null,ckFor:'',scanT:0,msg:''};
+const vHex=h=>Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16));
+/* Bytes = Herstellerdaten nach der Kennung 0x02E1 */
+async function vicDecode(b,key){
+ if(b.length<20||b[0]!==0x10||b[4]!==2)return null;
+ if(b[7]!==parseInt(key.slice(0,2),16))return{bad:true};
+ if(VC.ckFor!==key){VC.ck=await crypto.subtle.importKey('raw',vHex(key),'AES-CTR',false,['decrypt']);VC.ckFor=key}
+ const iv=new Uint8Array(16);iv[0]=b[5];iv[1]=b[6];
+ const o=new Uint8Array(await crypto.subtle.decrypt({name:'AES-CTR',counter:iv,length:64},VC.ck,b.slice(8,24)));
+ let n=0n;for(let i=o.length-1;i>=0;i--)n=n<<8n|BigInt(o[i]);let p=0n;
+ const u=k=>{const v=Number(n>>p&((1n<<BigInt(k))-1n));p+=BigInt(k);return v},sg=(v,k)=>v>=2**(k-1)?v-2**k:v;
+ const ttg=u(16),v=u(16),al=u(16),aux=u(16),am=u(2),i=u(22),ah=u(20),soc=u(10);
+ return{ttg:ttg===0xFFFF?null:ttg,v:v===0x7FFF?null:sg(v,16)/100,al,i:i===0x3FFFFF?null:sg(i,22)/1000,ah:ah===0xFFFFF?null:-ah/10,soc:soc===0x3FF?null:soc/10,
+  start:am===0?sg(aux,16)/100:null,temp:am===2&&aux!==0xFFFF?aux/100-273.15:null}}
+async function vicFeed(b){if(!VC.cfg)return;try{const r=await vicDecode(b,VC.cfg.key);if(!r)return;VC.seen=Date.now();if(r.bad){VC.bad=Date.now();if(!vicOk())renderVic();return}
+  if(r.v!=null&&(r.v<0||r.v>80)||r.soc>100)return;VC.d=r;VC.t=Date.now();renderVic();if(!S.on)idleAlerts()}catch(e){}}
+const vicOk=()=>!!(VC.cfg&&VC.d&&Date.now()-VC.t<12e4);
+const bat=()=>vicOk()&&VC.d.soc!=null?VC.d:bmsOk()?BM.d:null;
+const vicLv=()=>{const b=bat();if(!b||b.soc==null)return'';const[w,k]=VC.cfg&&VC.cfg.typ==='pb'&&!BM.cfg?[50,30]:[20,10];return b.soc<=k?'k':b.soc<=w?'w':''};
+const vicSub=()=>{const d=bat();return fmt(d.v,1)+' V · '+(d.i>0.05?'lädt '+fmt(d.i,1)+' A':d.i<-0.05?fmt(-d.i,1)+' A Verbrauch':'Ruhe')};
+const VAL=[[1,'Unterspannung'],[2,'Überspannung'],[4,'Ladezustand niedrig'],[8,'Starterbatterie niedrig'],[16,'Starterbatterie hoch'],[32,'Temperatur niedrig'],[64,'Temperatur hoch'],[128,'Mittelspannung']];
+function vicRules(){const ok=vicOk(),l=vicLv(),d=bat()||{},bo=bmsOk(),B=BM.d||{},tx=l?`Noch ${fmt(d.soc,0)} % (${vicSub()}). `:'',pb=VC.cfg&&VC.cfg.typ==='pb';
+ const al=ok?VAL.filter(x=>VC.d.al&x[0]).map(x=>x[1]):[];
+ return[['vick',l==='k'&&!(d.i>0.5),0,'k','Aufbaubatterie fast leer',tx+'Jetzt laden und große Verbraucher ausschalten.'],
+  ['vicw',l==='w'&&!(d.i>0.5),0,'w','Aufbaubatterie wird leer',tx+(pb?'Unter 50 % altern AGM-, Gel- und Säurebatterien schneller. Bald laden.':'Bald laden.')],
+  ['vica',al.length>0,0,'w','Alarm vom SmartShunt',al.join(', ')+'.'],
+  ['bmsd',bo&&B.dis===false,3,'k','Akku hat die Entladung abgeschaltet','Der Akku schützt sich selbst. Laden und in der LiThink-App nachsehen, warum.'],
+  ['bmsp',bo&&B.prob>0,3,'w','Akku meldet eine Schutzfunktion','Code '+(B.prob||0).toString(16).toUpperCase()+'. Näheres steht in der LiThink-App.'],
+  ['bmsc',bo&&B.tmin!=null&&B.tmin<=2,10,'w','Akku ist sehr kalt','Kälteste Stelle '+fmt(B.tmin,0)+' °C. Unter 0 °C dürfen LiFePO4-Akkus nicht geladen werden, außer sie haben eine Heizung.']]}
+const vDur=m=>m>=1440?fmt(m/1440,1)+' Tage':m>=60?fmt(Math.floor(m/60),0)+' h '+(m%60)+' min':m+' min';
+function renderVic(){const c=VC.cfg,ok=vicOk(),d=VC.d,l=ok&&d.soc!=null?vicLv():'',T=$('#vTag'),I=$('#vInfo');
+ $('#vBox').hidden=!ok;$('#vDel').hidden=!c;$('#vPick').hidden=!c||!!NAT||!navigator.bluetooth;$('#vSet').querySelector('summary').textContent=c?'Einstellungen':'Einrichten';
+ if(!c){T.textContent='nicht eingerichtet';T.className='tag';I.textContent='Zeigt die Werte deines Victron SmartShunt, auch ohne OBD-Verbindung.';return}
+ if(!ok){const bad=Date.now()-VC.bad<6e4;T.textContent=bad?'Schlüssel prüfen':'suche…';T.className='tag '+(bad?'w':'i');
+  I.textContent=bad?'Ein SmartShunt ist in Reichweite, aber der Schlüssel passt nicht. Bitte in der Victron-App neu kopieren.':VC.msg||'Warte auf Daten vom SmartShunt. Victron-App schließen, sie blockiert sonst die Übertragung.';return}
+ T.textContent=l==='k'?'gefährlich leer':l==='w'?'wird leer':d.i>0.05?'lädt':'ok';T.className='tag '+(l||'ok');I.textContent='';
+ $('#vSoc').textContent=d.soc==null?'–':fmt(d.soc,0)+' %';$('#vBar').style.width=(d.soc||0)+'%';$('#vBar').className=l;
+ const t=(n,v,u,g)=>v==null?'':`<div class="tile"><div class="l">${n}</div><div class="v num">${typeof v==='string'?v:fmt(v,g)}<small>${u}</small></div></div>`;
+ $('#vTiles').innerHTML=t('Spannung',d.v,'V',2)+t(d.i>0?'Ladestrom':'Verbrauch',d.i==null?null:Math.abs(d.i),'A',1)+t('Leistung',d.i==null||d.v==null?null:Math.abs(d.i*d.v),'W',0)+t('Entnommen',d.ah==null?null:Math.abs(d.ah),'Ah',1)+t('Reicht noch',d.ttg==null?null:vDur(d.ttg),'')+t('Starterbatterie',d.start,'V',2)+t('Temperatur',d.temp,'°C',0)}
+/* Empfang: Radio-App liefert Funkdaten direkt, im Browser über watchAdvertisements */
+natOn('vic',e=>{if(typeof e.hex==='string'&&/^([\da-f]{2})+$/i.test(e.hex))vicFeed(vHex(e.hex))});
+const VFLAG='Dein Chrome gibt die Funkdaten des Shunts noch nicht frei. In Chrome chrome://flags öffnen, „Web Bluetooth new permissions backend“ und „Experimental Web Platform features“ auf „Enabled“ stellen, Chrome neu starten und hier „Shunt auswählen“ tippen.';
+async function vicWatch(d){if(!d.watchAdvertisements){VC.msg=VFLAG;return}
+ if(VC.dev!==d){VC.dev=d;d.addEventListener('advertisementreceived',e=>{const m=e.manufacturerData&&e.manufacturerData.get(0x02E1);if(m)vicFeed(new Uint8Array(m.buffer,m.byteOffset,m.byteLength).slice())})}
+ if(VC.ac)VC.ac.abort();VC.ac=new AbortController();await d.watchAdvertisements({signal:VC.ac.signal})}
+async function vicStart(){if(!VC.cfg||document.visibilityState!=='visible')return;const now=Date.now();
+ if(now-VC.scanT<(now-VC.seen<6e4?6e5:3e4))return;VC.scanT=now;
+ try{if(NAT){if(!NAT.startVictron){VC.msg='Für den SmartShunt brauchst du die Radio-App ab Version 2.2.';return}const r=NAT.startVictron();VC.msg=r==='ok'?'':r;return}
+  const B=navigator.bluetooth;if(!B){VC.msg='Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android verwenden.';return}
+  if(!B.getDevices){VC.msg=VFLAG;return}
+  const d=(await B.getDevices()).find(x=>x.id===VC.cfg.id);if(!d){VC.msg='Tipp unter „Einstellungen“ einmal auf „Shunt auswählen“.';return}
+  VC.msg='';await vicWatch(d)}catch(e){VC.msg='Bluetooth-Empfang nicht möglich: '+e.message}finally{if(!vicOk())renderVic()}}
+$('#vPick').onclick=async()=>{try{const d=await navigator.bluetooth.requestDevice({filters:[{manufacturerData:[{companyIdentifier:0x02E1}]}],optionalManufacturerData:[0x02E1]});
+  VC.cfg.id=d.id;LS.set('jm_vic',VC.cfg);VC.msg='';await vicWatch(d);VC.scanT=Date.now()}catch(e){if(e.name!=='NotFoundError')VC.msg='Das hat nicht geklappt: '+e.message}renderVic()};
+$('#vForm').onsubmit=e=>{e.preventDefault();const k=$('#vKey').value.replace(/[\s:-]/g,'').toLowerCase();
+ if(!/^[\da-f]{32}$/.test(k)){alert('Der Schlüssel muss aus 32 Zeichen bestehen (0–9 und a–f).');return}
+ VC.cfg={...(VC.cfg||{}),key:k,typ:$('#vTyp').value};VC.d=null;VC.bad=0;VC.seen=0;VC.scanT=0;LS.set('jm_vic',VC.cfg);$('#vSet').open=false;renderVic();vicStart()};
+$('#vDel').onclick=()=>{if(!confirm('SmartShunt aus der App entfernen?'))return;localStorage.removeItem('jm_vic');VC.cfg=null;VC.d=null;$('#vKey').value='';if(VC.ac)VC.ac.abort();if(NAT&&NAT.stopVictron)NAT.stopVictron();renderVic();idleAlerts()};
+if(VC.cfg){$('#vKey').value=VC.cfg.key;$('#vTyp').value=VC.cfg.typ}
+setInterval(()=>{vicStart();if(VC.cfg)renderVic()},5000);
+
+/* ---------- LiFePO4-Akku: BMS über Bluetooth LE (JK und JBD, nur lesend) ---------- */
+const BM={cfg:LS.get('jm_bms',null),d:null,t:0,link:null,busy:false,tryT:0,msg:'',buf:[],kind:'',log:[],svc:[]};
+const bmsOk=()=>!!(BM.cfg&&BM.d&&Date.now()-BM.t<3e4),sum=a=>a.reduce((x,y)=>x+y,0),U16=u=>u.toString(16).padStart(8,'0')+'-0000-1000-8000-00805f9b34fb';
+const h2=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+const jbdCmd=c=>{const k=0x10000-c;return[0xDD,0xA5,c,0,k>>8,k&255,0x77]};
+const jkCmd=c=>{const f=[0xAA,0x55,0x90,0xEB,c,...Array(14).fill(0)];return[...f,sum(f)&255]};
+const be=(b,p)=>b[p]<<8|b[p+1],s16=v=>v>32767?v-65536:v;
+function jbdInfo(b){const n=b[26]||0,c=27+2*n,k=c<b.length-3&&b[c]&0x80?10:100,T=[];for(let i=0;i<n&&28+2*i<b.length-3;i++)T.push((be(b,27+2*i)-2731)/10);
+ return{v:be(b,4)/100,i:s16(be(b,6))/k,rem:be(b,8)/k,cap:be(b,10)/k,cyc:be(b,12),prob:be(b,20),soc:b[23],chg:!!(b[24]&1),dis:!!(b[24]&2),T}}
+function jkCell(b){const d=new DataView(Uint8Array.from(b).buffer),u=(p,n)=>n===4?d.getUint32(p,true):d.getUint16(p,true);
+ const cells=[];for(let i=0;i<24;i++){const v=u(6+2*i,2);if(v>500&&v<5000)cells.push(v/1000)}
+ const tot=sum(cells);/* Firmware ab 11 liegt 32 Byte weiter hinten: an der Gesamtspannung erkennen */
+ const o=[0,-32].map(o=>[o,Math.abs(u(150+o,4)/1000-tot)]).sort((x,y)=>x[1]-y[1])[0];if(!cells.length||o[1]>tot*.05)return null;const O=o[0];
+ const T=(O?[130,132]:[162,164]).map(p=>d.getInt16(p,true)/10).filter(t=>t>-60&&t<120&&t!==-200),pr=u(166+O,4);
+ return{v:u(150+O,4)/1000,i:d.getInt32(158+O,true)/1000,soc:b[173+O],rem:u(174+O,4)/1000,cap:u(178+O,4)/1000,cyc:u(182+O,4),soh:b[190+O],chg:!!b[198+O],dis:!!b[199+O],prob:O?pr>>>16:pr&0xFFFF,T,cells}}
+function bmsSet(x){if(!x||!(x.v>0&&x.v<100)||x.soc>100)return;const d={...(BM.d||{}),...x};if(d.T&&d.T.length){d.tmin=Math.min(...d.T);d.tmax=Math.max(...d.T)}else d.tmin=d.tmax=null;
+ BM.d=d;BM.t=Date.now();renderBms();if(!S.on)idleAlerts()}
+function bmsFeed(b){b=[...b];if(BM.log.length<12)BM.log.push(h2(b));
+ if(BM.kind==='jbd'){if(b[0]===0xDD&&(b[1]===3||b[1]===4)&&(!BM.buf.length||BM.buf.length>=BM.buf[3]+7))BM.buf=[];BM.buf.push(...b);const f=BM.buf;if(f[0]!==0xDD){BM.buf=[];return}
+  if(f.length<7||f.length<f[3]+7)return;const n=f[3]+7;BM.buf=[];if(f[n-1]!==0x77||f[2]!==0||((0x10000-sum(f.slice(2,n-3)))&0xFFFF)!==be(f,n-3))return;
+  if(f[1]===3&&f[3]>=23)bmsSet(jbdInfo(f.slice(0,n)));else if(f[1]===4&&BM.d){const c=[];for(let p=4;p+1<n-3;p+=2)c.push(be(f,p)/1000);BM.d.cells=c;renderBms()}}
+ else if(BM.kind==='jk'){if(b[0]===0x55&&b[1]===0xAA&&b[2]===0xEB&&b[3]===0x90)BM.buf=[];else if(!BM.buf.length)return;BM.buf.push(...b);if(BM.buf.length<300)return;
+  const f=BM.buf.slice(0,300);BM.buf=[];if((sum(f.slice(0,299))&255)===f[299]&&f[4]===2)bmsSet(jkCell(f))}}
+/* chars: [{s,c,n(otify),w(rite)}] mit vollen UUIDs */
+function bmsDetect(chars){const f=(s,c,k)=>chars.find(x=>x.s===U16(s)&&x.c===U16(c)&&x[k]);
+ let r=f(0xff00,0xff01,'n'),w=f(0xff00,0xff02,'w');if(r&&w)return{kind:'jbd',r,w};
+ r=f(0xffe0,0xffe1,'n');w=f(0xffe0,0xffe1,'w')||f(0xffe0,0xffe2,'w');return r&&w?{kind:'jk',r,w}:null}
+const BSV=[0xff00,0xffe0,0xfff0,0xffd0,0xfee7,0x180a,'6e400001-b5a3-f393-e0a9-e50e24dcca9e','00010203-0405-0607-0809-0a0b0c0d1912'];
+async function bmsWeb(d){const g=await withTO(d.gatt.connect(),15000,'Der Akku antwortet nicht. Ist die LiThink-App geschlossen?');const L=[];
+ for(const s of await g.getPrimaryServices())for(const c of await s.getCharacteristics())L.push({s:s.uuid,c:c.uuid,n:c.properties.notify||c.properties.indicate,w:c.properties.write||c.properties.writeWithoutResponse,ch:c});
+ if(!d.__jmB){d.__jmB=1;d.addEventListener('gattserverdisconnected',()=>bmsLost())}
+ return{L,sub:async x=>{if(!x.ch.__jmB){x.ch.__jmB=1;x.ch.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;bmsFeed(new Uint8Array(v.buffer,v.byteOffset,v.byteLength))})}await x.ch.startNotifications()},
+  write:(x,b)=>{const u=Uint8Array.from(b);return x.ch.properties.writeWithoutResponse?x.ch.writeValueWithoutResponse(u):x.ch.writeValue(u)},close:()=>g.disconnect()}}
+const natWait=(t,ms,m)=>{let a,b;return withTO(new Promise((res,rej)=>{a=natOn(t,res);b=natOn('bmserr',e=>rej(new Error(e.msg||m)))}),ms,m).finally(()=>{a();b()})};
+async function bmsNat(d){const p=natWait('bmsopen',25000,'Der Akku antwortet nicht. Ist die LiThink-App geschlossen?');NAT.bmsConnect(d.addr);const L=JSON.parse((await p).chars);
+ return{L,sub:async x=>{const p=natWait('bmssub',6000,'Der Akku gibt keine Daten frei.');NAT.bmsSubscribe(x.s,x.c);await p},write:async(x,b)=>NAT.bmsWrite(x.s,x.c,h2(b)),close:()=>NAT.bmsClose()}}
+if(NAT){natOn('bmsdata',e=>bmsFeed(vHex(e.hex)));natOn('bmsclosed',()=>bmsLost())}
+function bmsLost(){if(!BM.link)return;BM.link=null;BM.tryT=Date.now();BM.msg='Verbindung zum Akku unterbrochen, neuer Versuch läuft.';renderBms()}
+function bmsClose(){const l=BM.link;BM.link=null;if(l)try{l.close()}catch(e){}}
+async function bmsOpen(d){if(BM.busy)return;BM.busy=true;bmsClose();BM.buf=[];BM.log=[];BM.svc=[];BM.d=null;BM.msg='Verbinde mit '+(d.name||'Akku')+'…';renderBms();let l=null;
+ try{l=NAT?await bmsNat(d):await bmsWeb(d);BM.svc=l.L;const k=bmsDetect(l.L);BM.cfg={id:d.id||'',addr:d.addr||'',name:d.name||''};
+  if(!k){BM.cfg.unk=true;LS.set('jm_bms',BM.cfg);l.close();BM.msg='Verbunden, aber die Elektronik dieses Akkus kennt die App noch nicht. Bitte mach ein Foto von der Liste unten und schick es mir.';bmsDiag();return}
+  BM.kind=k.kind;BM.link=l;LS.set('jm_bms',BM.cfg);await l.sub(k.r);const L=l;
+  BM.msg='Verbunden, warte auf Werte…';renderBms();
+  (async()=>{let n=0;const t0=Date.now();if(BM.kind==='jk'){await L.write(k.w,jkCmd(0x97));await sleep(700)}
+   while(BM.link===L){if(BM.kind==='jbd'){await L.write(k.w,jbdCmd(3));await sleep(700);if(BM.link!==L)break;await L.write(k.w,jbdCmd(4))}else if(Date.now()-BM.t>6000)await L.write(k.w,jkCmd(0x96));
+    await sleep(3000);if(++n===5&&!BM.d){BM.msg='Der Akku ist verbunden, liefert aber keine lesbaren Werte. Bitte mach ein Foto von der Liste unten und schick es mir.';bmsDiag();renderBms()}
+    if(Date.now()-Math.max(BM.t,t0)>6e4){bmsClose();BM.tryT=Date.now();renderBms()}}})().catch(()=>{if(BM.link===L){bmsClose();BM.tryT=Date.now()}})
+ }catch(e){try{l&&l.close()}catch(x){}BM.link=null;BM.msg=e.message}finally{BM.busy=false;BM.tryT=Date.now();renderBms()}}
+function bmsDiag(){const p=$('#bDiag');p.hidden=false;const sh=u=>u.endsWith('-0000-1000-8000-00805f9b34fb')?u.slice(4,8):u;
+ p.textContent='Gerät: '+(BM.cfg?BM.cfg.name:'')+'\nErkannt: '+(BM.kind||'–')+'\n'+BM.svc.map(x=>sh(x.s)+' / '+sh(x.c)+(x.n?' N':'')+(x.w?' W':'')).join('\n')+(BM.log.length?'\nDaten:\n'+BM.log.join('\n'):'')}
+async function bmsTick(){if(!BM.cfg||BM.cfg.unk||BM.link||BM.busy||BM.pick||document.visibilityState!=='visible'||Date.now()-BM.tryT<3e4)return;BM.tryT=Date.now();
+ if(NAT){if(NAT.bmsConnect&&BM.cfg.addr)bmsOpen({addr:BM.cfg.addr,name:BM.cfg.name});return}
+ const B=navigator.bluetooth;if(!B||!B.getDevices){BM.msg='Zum Verbinden auf „Akku verbinden“ tippen.';return}
+ const d=(await B.getDevices()).find(x=>x.id===BM.cfg.id);if(d)bmsOpen(d);else BM.msg='Zum Verbinden auf „Akku verbinden“ tippen.'}
+$('#bPick').onclick=async()=>{$('#bDiag').hidden=true;BM.kind='';const L=$('#bList');
+ if(NAT){if(!NAT.bmsScan){BM.msg='Für den Akku brauchst du die Radio-App ab Version 2.2.';renderBms();return}
+  if(BM.pick){BM.pick();return}bmsClose();L.innerHTML='';const seen={};const r=NAT.bmsScan();BM.msg=r==='ok'?'Suche läuft… Tipp auf deinen Akku. Er muss in der Nähe und wach sein.':r;
+  if(r==='ok'){const off=natOn('bmsdev',d=>{if(!d.addr||seen[d.addr]||!d.name)return;seen[d.addr]=1;const b=document.createElement('button');b.className='crow';b.innerHTML=`<span><b>${esc(d.name)}</b> · ${esc(d.addr)}</span>`;b.onclick=()=>{BM.pick();bmsOpen(d)};L.appendChild(b)});
+   const tm=setTimeout(()=>{if(BM.pick)BM.pick()},45000);BM.pick=()=>{off();clearTimeout(tm);NAT.bmsStopScan();BM.pick=null;L.innerHTML='';if(!BM.busy)BM.msg='';renderBms()}}
+  renderBms();return}
+ if(!navigator.bluetooth){BM.msg='Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android verwenden.';renderBms();return}
+ try{bmsClose();await bmsOpen(await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BSV}))}catch(e){if(e.name!=='NotFoundError')BM.msg=e.message;renderBms()}};
+$('#bDelB').onclick=()=>{if(!confirm('Akku aus der App entfernen?'))return;bmsClose();localStorage.removeItem('jm_bms');BM.cfg=null;BM.d=null;BM.msg='';$('#bDiag').hidden=true;renderBms();idleAlerts()};
+function renderBms(){const c=BM.cfg,ok=bmsOk(),d=BM.d,T=$('#bTag');$('#bBox').hidden=!ok;$('#bDelB').hidden=!c;$('#bPick').textContent=BM.pick?'Suche beenden':c?'Anderen Akku wählen':'Akku verbinden';
+ if(!ok){T.textContent=c?(c.unk?'nicht erkannt':'suche…'):'nicht eingerichtet';T.className='tag'+(c?' i':'');$('#bInfo').textContent=BM.msg||(c?'Warte auf den Akku. LiThink-App schließen.':'Zeigt Ladezustand, Zellen und Temperaturen direkt aus dem Akku.');return}
+ const l=d.soc<=10?'k':d.soc<=20?'w':'';T.textContent=d.dis===false?'abgeschaltet':l?'wird leer':d.i>0.05?'lädt':'ok';T.className='tag '+(d.dis===false?'k':l||'ok');$('#bInfo').textContent='';
+ $('#bSoc').textContent=fmt(d.soc,0)+' %';$('#bBar').style.width=d.soc+'%';$('#bBar').className=l;
+ const t=(n,v,u,g,lv)=>v==null?'':`<div class="tile ${lv||''}"><div class="l">${n}</div><div class="v num">${typeof v==='string'?v:fmt(v,g)}<small>${u}</small></div></div>`;
+ const cs=d.cells||[],dl=cs.length?(Math.max(...cs)-Math.min(...cs))*1000:null;
+ $('#bTiles').innerHTML=t('Spannung',d.v,'V',2)+t(d.i>0?'Ladestrom':'Verbrauch',Math.abs(d.i),'A',1)+t('Leistung',Math.abs(d.v*d.i),'W',0)+t('Restkapazität',d.rem,'Ah',1)+t('Temperatur',d.tmax,'°C',0,d.tmin<=2?'w':'')+t('Zyklen',d.cyc,'',0)+(d.soh>0&&d.soh<=100?t('Gesundheit',d.soh,'%',0):'')+t('Zelldifferenz',dl,'mV',0)+t('Laden',d.chg?'frei':'gesperrt','')+t('Entladen',d.dis?'frei':'gesperrt','',0,d.dis?'':'k');
+ $('#bCells').innerHTML=cs.map((v,i)=>t('Zelle '+(i+1),v,'V',3)).join('')}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){if(BM.pick)BM.pick();bmsClose()}else BM.tryT=0});
+setInterval(()=>{bmsTick().catch(()=>{});if(BM.cfg)renderBms()},3000);
 
 /* ---------- Licht-Hinweis bei Dunkelheit und Nebel ---------- */
 const LI={on:LS.get('jm_li',true),fogOn:LS.get('jm_fog',false),pos:LS.get('jm_pos',null),posT:0,fog:false,vis:null,fogT:0,ack:{},t:{},off:0};
@@ -1230,7 +1415,7 @@ function updSvc(){const L=svcAll();let due=false;
  const km=curKm(),inp=$('#kmNow');if(document.activeElement!==inp)inp.value=km!=null?Math.round(km):'';
  $('#kmTag').textContent=V.odo>0&&!S.demo?'aus dem Steuergerät':KM?(KM.src==='obd'?'zuletzt vom Steuergerät':'von Hand')+' · '+dStr(new Date(KM.t)):'nicht bekannt';
  $('#kmTag').className='tag '+(km!=null?'ok':'')}
-function idleAlerts(){if(S.on)return;const a=svcAll().filter(x=>x.lv==='w'||x.lv==='i').sort((x,y)=>'wi'.indexOf(x.lv)-'wi'.indexOf(y.lv));
+function idleAlerts(){if(S.on)return;const a=vicRules().filter(x=>x[1]).map(x=>({lv:x[3],ti:x[4],tx:x[5]})).concat(svcAll().filter(x=>x.lv==='w'||x.lv==='i').sort((x,y)=>'wi'.indexOf(x.lv)-'wi'.indexOf(y.lv)));
  $('#alerts')._h=null;$('#alerts').innerHTML=a.map(x=>`<div class="al ${x.lv}"><b>${esc(x.ti)}</b><span>${esc(x.tx)}</span></div>`).join('')}
 function svcSave(){LS.set('jm_svc',SVC);updSvc();idleAlerts()}
 $('#svcList').addEventListener('change',e=>{const f=e.target.dataset.f;if(!f)return;const k=e.target.closest('[data-k]').dataset.k;const s=SVC[k]=SVC[k]||{};
@@ -1286,13 +1471,13 @@ $('#bSw').onclick=readSw;
 $('#bRec').onclick=()=>{if(S.rec){S.saved=S.rec;S.rec=null;$('#bRec').textContent='Aufzeichnung fortsetzen'}else{S.rec=S.saved||[];$('#bRec').textContent='Aufzeichnung pausieren'}};
 $('#bCsv').onclick=()=>{const r=S.rec||S.saved;if(r)csv(r)};
 $('#tForm').onsubmit=async e=>{e.preventDefault();const c=$('#tIn').value.trim().toUpperCase();if(!c||!tr)return;$('#tIn').value='';S.busy++;try{await elm.send(c,6000)}finally{S.busy--}};
-for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x===b);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+b.dataset.v;if(b.dataset.v==='more')$('#raw').textContent=rawL.join('\n');scrollTo({top:0})};
-buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();renderFill();
+for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x===b);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+b.dataset.v;document.body.dataset.v=b.dataset.v;if(b.dataset.v==='more')$('#raw').textContent=rawL.join('\n');scrollTo({top:0})};
+buildTiles();renderCus();renderProfile();renderRegen();buildSvc();idleAlerts();renderFill();renderVic();vicStart();renderBms();
 $('#oAuto').checked=AUTO();$('#oAuto').onchange=e=>{LS.set('jm_auto',e.target.checked);if(e.target.checked){S.noAuto=false;autoConnect()}else{S.auto=false;$('#cAuto').textContent=''}};
 if(!NAT&&!(navigator.bluetooth&&navigator.bluetooth.getDevices))$('#autoHint').hidden=false;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoConnect()});
 setTimeout(autoConnect,300);
-window.__jm={S,get V(){return V},fill:{fillSample,fillTrip,renderFill,fillState,FD},LI,sunEl};
+window.__jm={S,get V(){return V},vicDecode,vHex,VC,BM,bmsFeed,fill:{fillSample,fillTrip,renderFill,fillState,FD},LI,sunEl};
 }
 </script>
 <script>

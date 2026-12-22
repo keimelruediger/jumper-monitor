@@ -4,7 +4,18 @@ import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
+import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothSocket;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -33,6 +44,7 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -111,6 +123,107 @@ public class MainActivity extends Activity {
             rxReg = true;
         } catch (Exception ignored) {}
         if (b != null) wv.restoreState(b); else wv.loadUrl(URL);
+    }
+
+    /** Victron-Funkdaten (Hersteller 0x02E1) mithören, ohne Verbindung zum Shunt. */
+    final ScanCallback vic = new ScanCallback() {
+        @Override public void onScanResult(int type, ScanResult r) {
+            byte[] b = r.getScanRecord() == null ? null : r.getScanRecord().getManufacturerSpecificData(0x02E1);
+            long now = System.currentTimeMillis();
+            if (b == null || b.length < 20 || b[4] != 2 || now - vicT < 900) return;
+            vicT = now;
+            StringBuilder h = new StringBuilder();
+            for (byte x : b) h.append(String.format("%02x", x & 255));
+            emitSimple("vic", "hex", h.toString());
+        }
+    };
+    long vicT = 0;
+
+    void vicStop() {
+        try { if (ad != null && ad.getBluetoothLeScanner() != null) ad.getBluetoothLeScanner().stopScan(vic); } catch (Exception ignored) {}
+    }
+
+    /** Akku-BMS über Bluetooth LE. Die Seite wählt Kanäle und Befehle, hier wird nur transportiert. */
+    volatile BluetoothGatt gatt;
+    final ScanCallback bmsScan = new ScanCallback() {
+        @Override public void onScanResult(int type, ScanResult r) {
+            try {
+                String n = r.getScanRecord() == null ? null : r.getScanRecord().getDeviceName();
+                JSONObject o = new JSONObject();
+                o.put("type", "bmsdev");
+                o.put("addr", r.getDevice().getAddress());
+                o.put("name", n == null || n.isEmpty() ? safeName(r.getDevice()) : n);
+                emit(o);
+            } catch (Exception ignored) {}
+        }
+    };
+
+    void bmsScanStop() {
+        try { if (ad != null && ad.getBluetoothLeScanner() != null) ad.getBluetoothLeScanner().stopScan(bmsScan); } catch (Exception ignored) {}
+    }
+
+    void gattClose() {
+        BluetoothGatt g = gatt;
+        gatt = null;
+        if (g != null) try { g.disconnect(); g.close(); } catch (Exception ignored) {}
+    }
+
+    void gattData(BluetoothGatt g, byte[] b) {
+        if (g != gatt || b == null) return;
+        StringBuilder h = new StringBuilder();
+        for (byte x : b) h.append(String.format("%02x", x & 255));
+        emitSimple("bmsdata", "hex", h.toString());
+    }
+
+    final BluetoothGattCallback gcb = new BluetoothGattCallback() {
+        @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
+            if (g != gatt) return;
+            try {
+                if (state == BluetoothProfile.STATE_CONNECTED) {
+                    if (!g.requestMtu(247)) g.discoverServices();
+                } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                    gattClose();
+                    emitSimple("bmserr", "msg", "Der Akku hat die Verbindung beendet. Ist die LiThink-App geschlossen?");
+                    emitSimple("bmsclosed", null, null);
+                }
+            } catch (SecurityException e) { gattClose(); emitSimple("bmserr", "msg", "Bluetooth-Berechtigung fehlt."); }
+        }
+        @Override public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
+            try { if (g == gatt) g.discoverServices(); } catch (SecurityException ignored) {}
+        }
+        @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
+            if (g != gatt) return;
+            JSONArray a = new JSONArray();
+            try {
+                for (BluetoothGattService s : g.getServices()) for (BluetoothGattCharacteristic c : s.getCharacteristics()) {
+                    int p = c.getProperties();
+                    JSONObject o = new JSONObject();
+                    o.put("s", s.getUuid().toString());
+                    o.put("c", c.getUuid().toString());
+                    o.put("n", (p & (BluetoothGattCharacteristic.PROPERTY_NOTIFY | BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0);
+                    o.put("w", (p & (BluetoothGattCharacteristic.PROPERTY_WRITE | BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0);
+                    a.put(o);
+                }
+            } catch (Exception ignored) {}
+            emitSimple("bmsopen", "chars", a.toString());
+        }
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
+            if (g != gatt) return;
+            if (status == BluetoothGatt.GATT_SUCCESS) emitSimple("bmssub", null, null);
+            else emitSimple("bmserr", "msg", "Der Akku gibt keine Daten frei.");
+        }
+        @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
+            if (Build.VERSION.SDK_INT < 33) gattData(g, c.getValue());
+        }
+        @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) { gattData(g, v); }
+    };
+
+    /** Bei mehreren Kanälen mit gleicher UUID den mit der passenden Eigenschaft nehmen. */
+    BluetoothGattCharacteristic chr(BluetoothGatt g, String s, String c, int props) {
+        for (BluetoothGattService x : g.getServices()) if (x.getUuid().toString().equals(s))
+            for (BluetoothGattCharacteristic y : x.getCharacteristics())
+                if (y.getUuid().toString().equals(c) && (y.getProperties() & props) != 0) return y;
+        return null;
     }
 
     void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
@@ -258,6 +371,81 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void close() { closeSock(); }
 
+        @JavascriptInterface public String startVictron() {
+            if (ad == null) return "Kein Bluetooth im Gerät.";
+            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return "Dieses Radio hat kein Bluetooth LE. Der SmartShunt lässt sich hier nicht empfangen.";
+            try {
+                if (!ad.isEnabled()) return "Bluetooth ist ausgeschaltet.";
+                BluetoothLeScanner sc = ad.getBluetoothLeScanner();
+                if (sc == null) return "Bluetooth LE ist nicht bereit.";
+                vicStop();
+                sc.startScan(Collections.singletonList(new ScanFilter.Builder().setManufacturerData(0x02E1, new byte[]{0x10}, new byte[]{(byte) 0xFF}).build()),
+                        new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), vic);
+                return "ok";
+            } catch (SecurityException e) {
+                return "Bluetooth-Berechtigung fehlt. Bitte in den Android-Einstellungen erlauben.";
+            } catch (Exception e) { return "Bluetooth-Empfang nicht möglich."; }
+        }
+
+        @JavascriptInterface public void stopVictron() { vicStop(); }
+
+        @JavascriptInterface public String bmsScan() {
+            if (ad == null) return "Kein Bluetooth im Gerät.";
+            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return "Dieses Radio hat kein Bluetooth LE. Der Akku lässt sich hier nicht verbinden.";
+            try {
+                if (!ad.isEnabled() || ad.getBluetoothLeScanner() == null) return "Bluetooth ist ausgeschaltet.";
+                bmsScanStop();
+                ad.getBluetoothLeScanner().startScan(null, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), bmsScan);
+                return "ok";
+            } catch (SecurityException e) {
+                runOnUiThread(MainActivity.this::askPermissions);
+                return "Berechtigung fehlt, bitte erlauben und noch einmal tippen.";
+            } catch (Exception e) { return "Suche nicht möglich."; }
+        }
+
+        @JavascriptInterface public void bmsStopScan() { bmsScanStop(); }
+
+        @JavascriptInterface public void bmsConnect(final String addr) {
+            runOnUiThread(() -> {
+                bmsScanStop();
+                gattClose();
+                try {
+                    BluetoothDevice d = ad.getRemoteDevice(addr);
+                    gatt = Build.VERSION.SDK_INT >= 23 ? d.connectGatt(MainActivity.this, false, gcb, BluetoothDevice.TRANSPORT_LE) : d.connectGatt(MainActivity.this, false, gcb);
+                } catch (Exception e) { emitSimple("bmserr", "msg", "Verbindung zum Akku nicht möglich."); }
+            });
+        }
+
+        @JavascriptInterface public void bmsSubscribe(final String s, final String c) {
+            runOnUiThread(() -> {
+                try {
+                    BluetoothGatt g = gatt;
+                    BluetoothGattCharacteristic x = chr(g, s, c, BluetoothGattCharacteristic.PROPERTY_NOTIFY | BluetoothGattCharacteristic.PROPERTY_INDICATE);
+                    g.setCharacteristicNotification(x, true);
+                    BluetoothGattDescriptor d = x.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"));
+                    if (d == null) { emitSimple("bmssub", null, null); return; }
+                    d.setValue((x.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
+                    if (!g.writeDescriptor(d)) emitSimple("bmserr", "msg", "Der Akku gibt keine Daten frei.");
+                } catch (Exception e) { emitSimple("bmserr", "msg", "Der Akku gibt keine Daten frei."); }
+            });
+        }
+
+        @JavascriptInterface public void bmsWrite(final String s, final String c, final String hex) {
+            runOnUiThread(() -> {
+                try {
+                    byte[] b = new byte[hex.length() / 2];
+                    for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+                    BluetoothGatt g = gatt;
+                    BluetoothGattCharacteristic x = chr(g, s, c, BluetoothGattCharacteristic.PROPERTY_WRITE | BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE);
+                    x.setWriteType((x.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0 ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+                    x.setValue(b);
+                    g.writeCharacteristic(x);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface public void bmsClose() { runOnUiThread(MainActivity.this::gattClose); }
+
         @JavascriptInterface public void save(String name, String mime, String text) {
             runOnUiThread(() -> {
                 saveText = text;
@@ -276,6 +464,9 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        vicStop();
+        bmsScanStop();
+        gattClose();
         closeSock();
         if (rxReg) try { unregisterReceiver(rx); } catch (Exception ignored) {}
         if (wv != null) { wv.destroy(); wv = null; }
